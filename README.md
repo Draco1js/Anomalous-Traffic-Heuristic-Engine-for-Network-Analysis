@@ -9,6 +9,7 @@ The first complete implementation targets repeatable PCAP analysis. The input la
 - Parse Zeek JSON logs.
 - Convert Zeek records into flow-level features.
 - Score flows with a deterministic baseline anomaly model.
+- Load a JSON model artifact from `ml/models/baseline_rules.json`, with fallback behavior for missing artifacts.
 - Generate Gemini explanations when configured, with a local fallback.
 - Persist uploaded PCAPs, analysis jobs, and generated alerts in SQLite.
 - Expose FastAPI endpoints for uploads, job execution/status, and alerts.

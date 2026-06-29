@@ -1,0 +1,30 @@
+{
+  "model_name": "json_rule_baseline",
+  "model_version": "0.1.0",
+  "threshold": 0.65,
+  "rules": {
+    "unusual_connection_state": {
+      "allowed_states": ["SF", "S1", "S2", "S3"],
+      "weight": 0.2
+    },
+    "zeek_weird_events": {
+      "weight_per_event": 0.12,
+      "max_weight": 0.35
+    },
+    "missed_bytes": {
+      "weight": 0.15
+    },
+    "large_outbound_small_response": {
+      "origin_bytes_min": 1000000,
+      "response_bytes_max": 1000,
+      "weight": 0.2
+    },
+    "unknown_service": {
+      "weight": 0.1
+    },
+    "long_lived_connection": {
+      "duration_min": 600,
+      "weight": 0.1
+    }
+  }
+}

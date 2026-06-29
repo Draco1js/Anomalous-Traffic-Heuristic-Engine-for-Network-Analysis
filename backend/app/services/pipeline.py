@@ -8,7 +8,7 @@ from backend.app.services.input_sources import NetworkInputSource
 from backend.app.services.zeek import ZeekRunner, parse_zeek_logs
 from llm.explain import GeminiExplainer
 from ml.feature_engineering.features import build_flow_features
-from ml.inference.baseline import BaselineAnomalyModel
+from ml.inference.model_loader import AnomalyModel, load_anomaly_model
 
 
 class LogRunner(Protocol):
@@ -24,12 +24,12 @@ class Explainer(Protocol):
 def analyze_input(
     source: NetworkInputSource,
     runner: LogRunner | None = None,
-    model: BaselineAnomalyModel | None = None,
+    model: AnomalyModel | None = None,
     explainer: Explainer | None = None,
 ) -> AnalysisReport:
     network_input = source.describe()
     runner = runner or ZeekRunner(output_root=Path("data/zeek_logs"))
-    model = model or BaselineAnomalyModel()
+    model = model or load_anomaly_model()
     explainer = explainer or GeminiExplainer()
 
     log_paths = runner.run(network_input)
