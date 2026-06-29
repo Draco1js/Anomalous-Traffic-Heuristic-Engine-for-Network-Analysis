@@ -1,0 +1,31 @@
+# Anomaly Detection Engine
+
+Network-level anomaly detection product built around PCAP ingestion, Zeek log extraction, feature engineering, anomaly scoring, Gemini explanations, and a browser dashboard.
+
+The first complete implementation targets repeatable PCAP analysis. The input layer is intentionally abstracted so live Zeek monitoring can be added later as another input source without replacing the ML, alerting, explanation, or dashboard layers.
+
+## Current MVP
+
+- Parse Zeek JSON logs.
+- Convert Zeek records into flow-level features.
+- Score flows with a deterministic baseline anomaly model.
+- Generate Gemini explanations when configured, with a local fallback.
+- Expose a FastAPI application shell.
+- Include tests for parser, feature extraction, scoring, explanations, and pipeline orchestration.
+
+## Quick Start
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+pytest
+```
+
+## Environment
+
+Copy `.env.example` to `.env` and set `GEMINI_API_KEY` when Gemini explanations are needed. Do not commit `.env`.
+
+## Roadmap
+
+See `docs/implementation_plan.md` for the full step-by-step build plan.

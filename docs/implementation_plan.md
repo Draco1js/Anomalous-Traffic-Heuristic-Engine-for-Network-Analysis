@@ -1,0 +1,58 @@
+# Anomaly Detection Engine Implementation Plan
+
+## Objective
+
+Deliver a browser-based network anomaly detection product that accepts PCAP files first, extracts Zeek logs, builds flow-level features, scores anomalies, explains alerts with Gemini or a local fallback, and leaves a clear extension point for live Zeek monitoring.
+
+## Current Implementation Baseline
+
+1. `PcapInputSource` validates `.pcap` and `.pcapng` files.
+2. `LiveZeekInputSource` reserves the future live monitoring contract.
+3. `ZeekRunner` runs Zeek for PCAP inputs when Zeek is installed.
+4. Zeek JSON logs are parsed into `ZeekRecord` objects.
+5. Feature engineering converts `conn`, `dns`, `http`, and `weird` records into `FlowFeature` objects.
+6. `BaselineAnomalyModel` provides deterministic scoring until trained artifacts are introduced.
+7. `GeminiExplainer` uses Gemini when configured and falls back to local explanations otherwise.
+8. FastAPI exposes `/health`, `/pcaps/upload`, and `/analysis/pcap/{filename}`.
+
+## Next Implementation Steps
+
+1. Add persistent database models for PCAPs, jobs, flows, alerts, explanations, and model versions.
+2. Move analysis execution into a Redis-backed worker so uploads return immediately.
+3. Add trained `IsolationForest` artifact loading behind the current anomaly model interface.
+4. Add training scripts and a Colab notebook for dataset conversion and model retraining.
+5. Build the full React dashboard: upload, job status, alert table, alert detail, metrics, and settings.
+6. Add Docker worker service once background jobs are introduced.
+7. Add live Zeek runner implementation using the existing `NetworkInput` contract.
+
+## Live Zeek Monitoring Accommodation
+
+Live monitoring should be added as a new runner/source pair:
+
+1. Keep `NetworkInput.kind == "live_zeek"` for interface-based monitoring.
+2. Implement a `LiveZeekRunner` that starts Zeek against an interface and tails JSON logs.
+3. Reuse `parse_zeek_json_log`, `build_flow_features`, anomaly scoring, alert generation, and explanations.
+4. Add job mode `continuous` for live analysis, separate from PCAP job mode `batch`.
+5. Store live alerts with source metadata `{ "interface": "eth0" }`.
+6. Add dashboard filters for `input_kind`.
+
+## Testing Requirements
+
+Every change must include tests for:
+
+1. Input validation.
+2. Zeek parser behavior.
+3. Feature extraction.
+4. Model scoring.
+5. LLM fallback behavior.
+6. Pipeline orchestration.
+7. API endpoints.
+
+## Demo Acceptance Criteria
+
+1. `pytest` passes.
+2. `/health` returns `{"status": "ok"}`.
+3. Non-PCAP upload is rejected.
+4. Fake-runner pipeline test creates an alert and explanation.
+5. Docker image can start the API.
+6. Zeek-backed PCAP analysis works inside the Docker image once a real PCAP is mounted or uploaded.
