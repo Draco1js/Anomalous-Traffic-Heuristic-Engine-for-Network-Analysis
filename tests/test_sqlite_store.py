@@ -1,0 +1,56 @@
+from pathlib import Path
+
+from backend.app.database.sqlite import SQLiteStore
+from backend.app.schemas.network import Alert, AnalysisReport, AnomalyResult, FlowFeature, LlmExplanation, NetworkInput
+
+
+def _report() -> AnalysisReport:
+    flow = FlowFeature(
+        flow_id="C1",
+        source_ip="10.0.0.5",
+        destination_ip="203.0.113.10",
+        protocol="tcp",
+        service="unknown",
+        duration=800.0,
+        origin_bytes=2_000_000.0,
+        response_bytes=10.0,
+        missed_bytes=5.0,
+        dns_query_count=0,
+        http_event_count=0,
+        weird_event_count=3,
+        unique_destination_ports=1,
+        connection_state="REJ",
+    )
+    anomaly = AnomalyResult(
+        flow_id="C1",
+        score=0.92,
+        threshold=0.65,
+        is_anomaly=True,
+        severity="critical",
+        reasons=("3 Zeek weird event(s)",),
+    )
+    explanation = LlmExplanation(provider="local", model="template", text="Critical alert", used_fallback=True)
+    return AnalysisReport(
+        input=NetworkInput(kind="pcap", location=Path("traffic.pcap"), display_name="traffic.pcap"),
+        total_records=3,
+        total_flows=1,
+        alerts=(Alert(flow=flow, anomaly=anomaly, explanation=explanation),),
+    )
+
+
+def test_sqlite_store_persists_pcap_job_and_alert(tmp_path: Path) -> None:
+    store = SQLiteStore(tmp_path / "test.sqlite3")
+
+    pcap = store.create_pcap("traffic.pcap", tmp_path / "traffic.pcap")
+    job = store.create_job(pcap["id"])
+    store.mark_job_running(job["id"])
+    completed = store.complete_job(job["id"], _report())
+    alerts = store.list_alerts()
+
+    assert completed["status"] == "completed"
+    assert completed["total_records"] == 3
+    assert completed["total_flows"] == 1
+    assert len(alerts) == 1
+    assert alerts[0]["severity"] == "critical"
+    assert alerts[0]["flow"]["source_ip"] == "10.0.0.5"
+    assert alerts[0]["explanation"]["used_fallback"] is True

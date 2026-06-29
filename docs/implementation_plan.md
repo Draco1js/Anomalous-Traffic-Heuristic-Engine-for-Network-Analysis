@@ -13,11 +13,12 @@ Deliver a browser-based network anomaly detection product that accepts PCAP file
 5. Feature engineering converts `conn`, `dns`, `http`, and `weird` records into `FlowFeature` objects.
 6. `BaselineAnomalyModel` provides deterministic scoring until trained artifacts are introduced.
 7. `GeminiExplainer` uses Gemini when configured and falls back to local explanations otherwise.
-8. FastAPI exposes `/health`, `/pcaps/upload`, and `/analysis/pcap/{filename}`.
+8. SQLite persists uploaded PCAPs, analysis jobs, and anomaly alerts for the local MVP.
+9. FastAPI exposes `/health`, `/pcaps/upload`, `/pcaps`, `/pcaps/{pcap_id}`, `/analysis/{pcap_id}/start`, `/analysis/jobs/{job_id}`, `/alerts`, and `/alerts/{alert_id}`.
 
 ## Next Implementation Steps
 
-1. Add persistent database models for PCAPs, jobs, flows, alerts, explanations, and model versions.
+1. Replace the current SQLite store with SQLAlchemy models backed by Postgres.
 2. Move analysis execution into a Redis-backed worker so uploads return immediately.
 3. Add trained `IsolationForest` artifact loading behind the current anomaly model interface.
 4. Add training scripts and a Colab notebook for dataset conversion and model retraining.

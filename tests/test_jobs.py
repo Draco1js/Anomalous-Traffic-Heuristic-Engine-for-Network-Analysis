@@ -1,0 +1,76 @@
+from pathlib import Path
+
+from backend.app.database.sqlite import SQLiteStore
+from backend.app.schemas.network import Alert, AnalysisReport, AnomalyResult, FlowFeature, LlmExplanation, NetworkInput
+from backend.app.services.jobs import AnalysisJobService
+
+
+def test_analysis_job_service_persists_completed_report(tmp_path: Path) -> None:
+    pcap_path = tmp_path / "traffic.pcap"
+    pcap_path.write_bytes(b"pcap")
+    store = SQLiteStore(tmp_path / "jobs.sqlite3")
+    pcap = store.create_pcap("traffic.pcap", pcap_path)
+
+    def fake_analyze(source):
+        flow = FlowFeature(
+            flow_id="C1",
+            source_ip="10.0.0.5",
+            destination_ip="203.0.113.10",
+            protocol="tcp",
+            service="unknown",
+            duration=800.0,
+            origin_bytes=2_000_000.0,
+            response_bytes=10.0,
+            missed_bytes=5.0,
+            dns_query_count=0,
+            http_event_count=0,
+            weird_event_count=3,
+            unique_destination_ports=1,
+            connection_state="REJ",
+        )
+        anomaly = AnomalyResult(
+            flow_id="C1",
+            score=0.92,
+            threshold=0.65,
+            is_anomaly=True,
+            severity="critical",
+            reasons=("3 Zeek weird event(s)",),
+        )
+        return AnalysisReport(
+            input=NetworkInput(kind="pcap", location=pcap_path, display_name="traffic.pcap"),
+            total_records=3,
+            total_flows=1,
+            alerts=(
+                Alert(
+                    flow=flow,
+                    anomaly=anomaly,
+                    explanation=LlmExplanation(
+                        provider="local",
+                        model="template",
+                        text="Critical alert",
+                        used_fallback=True,
+                    ),
+                ),
+            ),
+        )
+
+    job = AnalysisJobService(store, analyze_func=fake_analyze).start_pcap_analysis(pcap["id"])
+
+    assert job["status"] == "completed"
+    assert job["total_flows"] == 1
+    assert len(store.list_alerts()) == 1
+
+
+def test_analysis_job_service_marks_failures(tmp_path: Path) -> None:
+    pcap_path = tmp_path / "traffic.pcap"
+    pcap_path.write_bytes(b"pcap")
+    store = SQLiteStore(tmp_path / "jobs.sqlite3")
+    pcap = store.create_pcap("traffic.pcap", pcap_path)
+
+    def broken_analyze(source):
+        raise RuntimeError("zeek unavailable")
+
+    job = AnalysisJobService(store, analyze_func=broken_analyze).start_pcap_analysis(pcap["id"])
+
+    assert job["status"] == "failed"
+    assert job["error"] == "zeek unavailable"

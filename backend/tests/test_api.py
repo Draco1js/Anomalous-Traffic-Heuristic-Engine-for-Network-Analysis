@@ -1,6 +1,9 @@
 from fastapi.testclient import TestClient
 
+from backend.app.database.sqlite import SQLiteStore
 from backend.app.main import app
+from backend.app.schemas.network import Alert, AnalysisReport, AnomalyResult, FlowFeature, LlmExplanation, NetworkInput
+from backend.app.services.jobs import AnalysisJobService
 
 
 def test_health_endpoint() -> None:
@@ -19,3 +22,71 @@ def test_upload_rejects_non_pcap() -> None:
 
     assert response.status_code == 400
     assert response.json()["detail"] == "Only .pcap and .pcapng files are supported"
+
+
+def test_upload_list_start_job_and_list_alerts(tmp_path) -> None:
+    store = SQLiteStore(tmp_path / "api.sqlite3")
+
+    def fake_analyze(source):
+        flow = FlowFeature(
+            flow_id="C1",
+            source_ip="10.0.0.5",
+            destination_ip="203.0.113.10",
+            protocol="tcp",
+            service="unknown",
+            duration=800.0,
+            origin_bytes=2_000_000.0,
+            response_bytes=10.0,
+            missed_bytes=5.0,
+            dns_query_count=0,
+            http_event_count=0,
+            weird_event_count=3,
+            unique_destination_ports=1,
+            connection_state="REJ",
+        )
+        anomaly = AnomalyResult(
+            flow_id="C1",
+            score=0.92,
+            threshold=0.65,
+            is_anomaly=True,
+            severity="critical",
+            reasons=("3 Zeek weird event(s)",),
+        )
+        return AnalysisReport(
+            input=NetworkInput(kind="pcap", location=source.path, display_name="traffic.pcap"),
+            total_records=3,
+            total_flows=1,
+            alerts=(
+                Alert(
+                    flow=flow,
+                    anomaly=anomaly,
+                    explanation=LlmExplanation(
+                        provider="local",
+                        model="template",
+                        text="Critical alert",
+                        used_fallback=True,
+                    ),
+                ),
+            ),
+        )
+
+    app.state.store = store
+    app.state.job_service = AnalysisJobService(store, analyze_func=fake_analyze)
+    client = TestClient(app)
+
+    upload = client.post("/pcaps/upload", files={"file": ("traffic.pcap", b"pcap")})
+    assert upload.status_code == 200
+    pcap_id = upload.json()["id"]
+
+    assert client.get("/pcaps").json()[0]["id"] == pcap_id
+
+    job = client.post(f"/analysis/{pcap_id}/start")
+    assert job.status_code == 200
+    assert job.json()["status"] == "completed"
+
+    alerts = client.get("/alerts")
+    assert alerts.status_code == 200
+    assert alerts.json()[0]["severity"] == "critical"
+
+    del app.state.store
+    del app.state.job_service

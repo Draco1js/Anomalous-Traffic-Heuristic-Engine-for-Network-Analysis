@@ -10,7 +10,8 @@ The first complete implementation targets repeatable PCAP analysis. The input la
 - Convert Zeek records into flow-level features.
 - Score flows with a deterministic baseline anomaly model.
 - Generate Gemini explanations when configured, with a local fallback.
-- Expose a FastAPI application shell.
+- Persist uploaded PCAPs, analysis jobs, and generated alerts in SQLite.
+- Expose FastAPI endpoints for uploads, job execution/status, and alerts.
 - Include tests for parser, feature extraction, scoring, explanations, and pipeline orchestration.
 
 ## Quick Start
@@ -20,6 +21,19 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 pytest
+```
+
+## API Surface
+
+```text
+GET  /health
+POST /pcaps/upload
+GET  /pcaps
+GET  /pcaps/{pcap_id}
+POST /analysis/{pcap_id}/start
+GET  /analysis/jobs/{job_id}
+GET  /alerts
+GET  /alerts/{alert_id}
 ```
 
 ## Environment

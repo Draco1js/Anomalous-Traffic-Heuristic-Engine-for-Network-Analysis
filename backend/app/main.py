@@ -5,13 +5,13 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 
-from backend.app.services.input_sources import PcapInputSource
-from backend.app.services.pipeline import analyze_input
-from backend.app.services.zeek import ZeekUnavailableError
+from backend.app.database.sqlite import SQLiteStore
+from backend.app.services.jobs import AnalysisJobService
 
 
 app = FastAPI(title="Anomaly Detection Engine", version="0.1.0")
 UPLOAD_DIR = Path("data/uploads")
+STORE = SQLiteStore()
 
 
 @app.get("/health")
@@ -19,8 +19,16 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+def get_store() -> SQLiteStore:
+    return getattr(app.state, "store", STORE)
+
+
+def get_job_service() -> AnalysisJobService:
+    return getattr(app.state, "job_service", AnalysisJobService(get_store()))
+
+
 @app.post("/pcaps/upload")
-def upload_pcap(file: UploadFile = File(...)) -> dict[str, str]:
+def upload_pcap(file: UploadFile = File(...)) -> dict:
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in {".pcap", ".pcapng"}:
         raise HTTPException(status_code=400, detail="Only .pcap and .pcapng files are supported")
@@ -29,30 +37,46 @@ def upload_pcap(file: UploadFile = File(...)) -> dict[str, str]:
     target = UPLOAD_DIR / Path(file.filename or "upload.pcap").name
     with target.open("wb") as handle:
         shutil.copyfileobj(file.file, handle)
-    return {"filename": target.name, "path": str(target)}
+    return get_store().create_pcap(filename=target.name, path=target)
 
 
-@app.post("/analysis/pcap/{filename}")
-def analyze_pcap(filename: str) -> dict:
-    path = UPLOAD_DIR / Path(filename).name
+@app.get("/pcaps")
+def list_pcaps() -> list[dict]:
+    return get_store().list_pcaps()
+
+
+@app.get("/pcaps/{pcap_id}")
+def get_pcap(pcap_id: str) -> dict:
     try:
-        report = analyze_input(PcapInputSource(path))
-    except FileNotFoundError as exc:
+        return get_store().get_pcap(pcap_id)
+    except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ZeekUnavailableError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    return {
-        "input": report.input.display_name,
-        "total_records": report.total_records,
-        "total_flows": report.total_flows,
-        "alerts": [
-            {
-                "flow_id": alert.flow.flow_id,
-                "severity": alert.anomaly.severity,
-                "score": alert.anomaly.score,
-                "reasons": alert.anomaly.reasons,
-                "explanation": alert.explanation.text if alert.explanation else None,
-            }
-            for alert in report.alerts
-        ],
-    }
+
+
+@app.post("/analysis/{pcap_id}/start")
+def start_analysis(pcap_id: str) -> dict:
+    try:
+        return get_job_service().start_pcap_analysis(pcap_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/analysis/jobs/{job_id}")
+def get_job(job_id: str) -> dict:
+    try:
+        return get_store().get_job(job_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/alerts")
+def list_alerts() -> list[dict]:
+    return get_store().list_alerts()
+
+
+@app.get("/alerts/{alert_id}")
+def get_alert(alert_id: str) -> dict:
+    try:
+        return get_store().get_alert(alert_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
