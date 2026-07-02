@@ -9,7 +9,7 @@ The first complete implementation targets repeatable PCAP analysis. The input la
 - Parse Zeek JSON logs.
 - Convert Zeek records into flow-level features.
 - Score flows with a deterministic baseline anomaly model.
-- Load a JSON model artifact from `ml/models/baseline_rules.json`, with fallback behavior for missing artifacts.
+- Load a trained IsolationForest artifact or JSON rule artifact, with fallback behavior for missing artifacts.
 - Generate Gemini explanations when configured, with a local fallback.
 - Persist uploaded PCAPs, analysis jobs, and generated alerts in SQLite.
 - Support a Postgres-ready SQLAlchemy store and Redis/RQ analysis queue mode for Docker.
@@ -60,6 +60,16 @@ DATABASE_URL=postgresql+psycopg://anomaly:anomaly@localhost:5432/anomaly alembic
 ```
 
 The app also upgrades the configured SQLAlchemy database to `head` on startup so Docker Compose environments come up with the expected schema.
+
+## Model Training
+
+The default model path still points at the deterministic JSON rules. To train a local IsolationForest artifact from exported `FlowFeature` JSONL rows:
+
+```bash
+python -m ml.training.train_isolation_forest --input data/features.jsonl --output ml/artifacts/isolation_forest.joblib
+```
+
+Set `ANOMALY_MODEL_PATH=ml/artifacts/isolation_forest.joblib` to use the trained artifact. Missing or invalid artifacts fall back to the deterministic baseline.
 
 ## Environment
 
