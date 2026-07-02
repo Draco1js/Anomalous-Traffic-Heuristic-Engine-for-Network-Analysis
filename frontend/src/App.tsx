@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
-import { QueryClient, QueryClientProvider, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   AlertTriangle,
@@ -14,8 +14,8 @@ import {
   UploadCloud,
   XCircle,
 } from "lucide-react";
-import { getAlert, getJob, listAlerts, listPcaps, startAnalysis, uploadPcap } from "./api/client";
-import type { AlertRecord, AnalysisJob, JobStatus, PcapRecord, Severity } from "./types";
+import { getAlert, getMetricsSummary, listAlerts, listJobs, listPcaps, startAnalysis, uploadPcap } from "./api/client";
+import type { AlertRecord, AnalysisJob, JobStatus, MetricsSummary, Severity } from "./types";
 import "./style.css";
 
 const queryClient = new QueryClient({
@@ -31,30 +31,27 @@ function Dashboard() {
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [selectedPcapId, setSelectedPcapId] = useState<string | null>(null);
-  const [recentJobIds, setRecentJobIds] = useState<string[]>([]);
   const [selectedAlertId, setSelectedAlertId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const pcapsQuery = useQuery({ queryKey: ["pcaps"], queryFn: listPcaps });
+  const jobsQuery = useQuery({
+    queryKey: ["jobs"],
+    queryFn: listJobs,
+    refetchInterval: (query) => {
+      const jobs = query.state.data ?? [];
+      return jobs.some((job) => job.status === "queued" || job.status === "running") ? 1500 : 5000;
+    },
+  });
   const alertsQuery = useQuery({ queryKey: ["alerts"], queryFn: listAlerts, refetchInterval: 5000 });
+  const metricsQuery = useQuery({ queryKey: ["metrics"], queryFn: getMetricsSummary, refetchInterval: 5000 });
   const selectedAlertQuery = useQuery({
     queryKey: ["alert", selectedAlertId],
     queryFn: () => getAlert(selectedAlertId as string),
     enabled: selectedAlertId !== null,
   });
 
-  const jobQueries = useQueries({
-    queries: recentJobIds.map((jobId) => ({
-      queryKey: ["job", jobId],
-      queryFn: () => getJob(jobId),
-      refetchInterval: (query: { state: { data?: AnalysisJob } }) => {
-        const status = query.state.data?.status;
-        return status === "queued" || status === "running" ? 1500 : false;
-      },
-    })),
-  });
-
-  const jobs = jobQueries.map((query) => query.data).filter(Boolean) as AnalysisJob[];
+  const jobs = jobsQuery.data ?? [];
   const pcaps = pcapsQuery.data ?? [];
   const alerts = alertsQuery.data ?? [];
   const selectedPcap = pcaps.find((pcap) => pcap.id === selectedPcapId) ?? pcaps[0] ?? null;
@@ -72,15 +69,15 @@ function Dashboard() {
   const startMutation = useMutation({
     mutationFn: startAnalysis,
     onSuccess: (job) => {
-      setRecentJobIds((current) => [job.id, ...current.filter((id) => id !== job.id)].slice(0, 8));
       setNotice(`Analysis job ${job.status}`);
+      void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      void queryClient.invalidateQueries({ queryKey: ["metrics"] });
       void queryClient.invalidateQueries({ queryKey: ["alerts"] });
-      void queryClient.invalidateQueries({ queryKey: ["job", job.id] });
     },
     onError: (error) => setNotice(error instanceof Error ? error.message : "Analysis failed to start"),
   });
 
-  const summary = useMemo(() => buildSummary(pcaps, alerts, jobs), [pcaps, alerts, jobs]);
+  const summary = useMemo(() => buildSummary(metricsQuery.data, pcaps.length, alerts.length, jobs), [metricsQuery.data, pcaps.length, alerts.length, jobs]);
 
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -187,7 +184,7 @@ function Dashboard() {
           <section className="panel">
             <PanelHeader title="Analysis Jobs" />
             <div className="job-list">
-              {jobs.length ? jobs.map((job) => <JobItem key={job.id} job={job} />) : <EmptyState text="No recent jobs in this browser session" />}
+              {jobs.length ? jobs.map((job) => <JobItem key={job.id} job={job} />) : <EmptyState text={jobsQuery.isLoading ? "Loading jobs" : "No analysis jobs recorded"} />}
             </div>
           </section>
         </div>
@@ -335,12 +332,12 @@ function EmptyState({ text }: { text: string }) {
   return <div className="empty-state">{text}</div>;
 }
 
-function buildSummary(pcaps: PcapRecord[], alerts: AlertRecord[], jobs: AnalysisJob[]) {
+function buildSummary(metrics: MetricsSummary | undefined, pcapCount: number, alertCount: number, jobs: AnalysisJob[]) {
   return {
-    pcaps: pcaps.length,
-    alerts: alerts.length,
-    critical: alerts.filter((alert) => alert.severity === "critical").length,
-    activeJobs: jobs.filter((job) => job.status === "queued" || job.status === "running").length,
+    pcaps: metrics?.pcaps ?? pcapCount,
+    alerts: metrics?.alerts ?? alertCount,
+    critical: metrics?.critical_alerts ?? 0,
+    activeJobs: metrics?.active_jobs ?? jobs.filter((job) => job.status === "queued" || job.status === "running").length,
   };
 }
 

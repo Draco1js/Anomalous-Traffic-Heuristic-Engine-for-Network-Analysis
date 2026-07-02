@@ -58,3 +58,21 @@ def test_sqlalchemy_store_matches_job_and_alert_contract(tmp_path: Path) -> None
     assert len(alerts) == 1
     assert alerts[0]["severity"] == "critical"
     assert store.get_alert(alerts[0]["id"])["flow"]["destination_ip"] == "203.0.113.10"
+
+
+def test_sqlalchemy_store_lists_jobs_with_limit_and_summary(tmp_path: Path) -> None:
+    store = SQLAlchemyStore(f"sqlite:///{tmp_path / 'store.sqlite3'}")
+    pcap = store.create_pcap("traffic.pcap", tmp_path / "traffic.pcap")
+    first_job = store.create_job(pcap["id"])
+    second_job = store.create_job(pcap["id"])
+    store.fail_job(second_job["id"], "zeek failed")
+
+    jobs = store.list_jobs(limit=1)
+    summary = store.metrics_summary()
+
+    assert len(jobs) == 1
+    assert jobs[0]["id"] in {first_job["id"], second_job["id"]}
+    assert summary["pcaps"] == 1
+    assert summary["jobs"] == 2
+    assert summary["active_jobs"] == 1
+    assert summary["failed_jobs"] == 1

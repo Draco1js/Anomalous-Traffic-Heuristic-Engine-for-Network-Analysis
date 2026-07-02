@@ -134,5 +134,26 @@ def test_upload_list_start_job_and_list_alerts(tmp_path) -> None:
     assert alerts.status_code == 200
     assert alerts.json()[0]["severity"] == "critical"
 
+    jobs = client.get("/analysis/jobs?limit=10")
+    assert jobs.status_code == 200
+    assert jobs.json()[0]["status"] == "completed"
+
+    metrics = client.get("/metrics/summary")
+    assert metrics.status_code == 200
+    assert metrics.json()["pcaps"] == 1
+    assert metrics.json()["alerts"] == 1
+
     del app.state.store
     del app.state.job_service
+
+
+def test_list_endpoints_reject_excessive_limits(tmp_path) -> None:
+    store = SQLiteStore(tmp_path / "api.sqlite3")
+    app.state.store = store
+    client = TestClient(app)
+
+    response = client.get("/alerts?limit=1000")
+
+    assert response.status_code == 422
+
+    del app.state.store

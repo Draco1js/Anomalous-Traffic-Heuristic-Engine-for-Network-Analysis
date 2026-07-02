@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -88,8 +88,11 @@ def _safe_filename(filename: str) -> str:
 
 
 @app.get("/pcaps")
-def list_pcaps() -> list[dict]:
-    return get_store().list_pcaps()
+def list_pcaps(
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+) -> list[dict]:
+    return get_store().list_pcaps(limit=limit, offset=offset)
 
 
 @app.get("/pcaps/{pcap_id}")
@@ -108,6 +111,14 @@ def start_analysis(pcap_id: str) -> dict:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@app.get("/analysis/jobs")
+def list_jobs(
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+) -> list[dict]:
+    return get_store().list_jobs(limit=limit, offset=offset)
+
+
 @app.get("/analysis/jobs/{job_id}")
 def get_job(job_id: str) -> dict:
     try:
@@ -117,8 +128,11 @@ def get_job(job_id: str) -> dict:
 
 
 @app.get("/alerts")
-def list_alerts() -> list[dict]:
-    return get_store().list_alerts()
+def list_alerts(
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+) -> list[dict]:
+    return get_store().list_alerts(limit=limit, offset=offset)
 
 
 @app.get("/alerts/{alert_id}")
@@ -127,3 +141,8 @@ def get_alert(alert_id: str) -> dict:
         return get_store().get_alert(alert_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/metrics/summary")
+def metrics_summary() -> dict:
+    return get_store().metrics_summary()

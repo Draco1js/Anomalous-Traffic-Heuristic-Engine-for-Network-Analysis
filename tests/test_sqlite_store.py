@@ -54,3 +54,21 @@ def test_sqlite_store_persists_pcap_job_and_alert(tmp_path: Path) -> None:
     assert alerts[0]["severity"] == "critical"
     assert alerts[0]["flow"]["source_ip"] == "10.0.0.5"
     assert alerts[0]["explanation"]["used_fallback"] is True
+
+
+def test_sqlite_store_lists_jobs_with_limit_and_summary(tmp_path: Path) -> None:
+    store = SQLiteStore(tmp_path / "test.sqlite3")
+    pcap = store.create_pcap("traffic.pcap", tmp_path / "traffic.pcap")
+    first_job = store.create_job(pcap["id"])
+    second_job = store.create_job(pcap["id"])
+    store.fail_job(second_job["id"], "zeek failed")
+
+    jobs = store.list_jobs(limit=1)
+    summary = store.metrics_summary()
+
+    assert len(jobs) == 1
+    assert jobs[0]["id"] in {first_job["id"], second_job["id"]}
+    assert summary["pcaps"] == 1
+    assert summary["jobs"] == 2
+    assert summary["active_jobs"] == 1
+    assert summary["failed_jobs"] == 1

@@ -1,4 +1,4 @@
-import type { AlertRecord, AnalysisJob, PcapRecord } from "../types";
+import type { AlertRecord, AnalysisJob, MetricsSummary, PcapRecord } from "../types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -18,7 +18,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export function listPcaps(): Promise<PcapRecord[]> {
-  return request<PcapRecord[]>("/pcaps");
+  return request<PcapRecord[]>("/pcaps?limit=50");
 }
 
 export function uploadPcap(file: File): Promise<PcapRecord> {
@@ -40,10 +40,18 @@ export function getJob(jobId: string): Promise<AnalysisJob> {
   return request<AnalysisJob>(`/analysis/jobs/${jobId}`);
 }
 
+export function listJobs(): Promise<AnalysisJob[]> {
+  return request<AnalysisJob[]>("/analysis/jobs?limit=50");
+}
+
 export function listAlerts(): Promise<AlertRecord[]> {
-  return request<AlertRecord[]>("/alerts");
+  return request<AlertRecord[]>("/alerts?limit=50");
 }
 
 export function getAlert(alertId: string): Promise<AlertRecord> {
   return request<AlertRecord>(`/alerts/${alertId}`);
+}
+
+export function getMetricsSummary(): Promise<MetricsSummary> {
+  return request<MetricsSummary>("/metrics/summary");
 }

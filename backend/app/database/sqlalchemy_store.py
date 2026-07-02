@@ -7,10 +7,9 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, create_engine, select
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, create_engine, func, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
-from sqlalchemy.sql import func
 
 from backend.app.core.config import db_init_retries, db_max_overflow, db_pool_size
 from backend.app.schemas.network import AnalysisReport
@@ -90,9 +89,9 @@ class SQLAlchemyStore:
             session.commit()
         return self.get_pcap(pcap.id)
 
-    def list_pcaps(self) -> list[dict[str, Any]]:
+    def list_pcaps(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
         with self.session_factory() as session:
-            rows = session.scalars(select(PcapRow).order_by(PcapRow.created_at.desc())).all()
+            rows = session.scalars(select(PcapRow).order_by(PcapRow.created_at.desc()).limit(limit).offset(offset)).all()
         return [_pcap_dict(row) for row in rows]
 
     def get_pcap(self, pcap_id: str) -> dict[str, Any]:
@@ -146,9 +145,18 @@ class SQLAlchemyStore:
             raise KeyError(f"Job not found: {job_id}")
         return _job_dict(row)
 
-    def list_alerts(self) -> list[dict[str, Any]]:
+    def list_jobs(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
         with self.session_factory() as session:
-            rows = session.scalars(select(AnomalyAlertRow).order_by(AnomalyAlertRow.created_at.desc())).all()
+            rows = session.scalars(
+                select(AnalysisJobRow).order_by(AnalysisJobRow.created_at.desc()).limit(limit).offset(offset)
+            ).all()
+        return [_job_dict(row) for row in rows]
+
+    def list_alerts(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
+        with self.session_factory() as session:
+            rows = session.scalars(
+                select(AnomalyAlertRow).order_by(AnomalyAlertRow.created_at.desc()).limit(limit).offset(offset)
+            ).all()
         return [_alert_dict(row) for row in rows]
 
     def get_alert(self, alert_id: str) -> dict[str, Any]:
@@ -157,6 +165,36 @@ class SQLAlchemyStore:
         if row is None:
             raise KeyError(f"Alert not found: {alert_id}")
         return _alert_dict(row)
+
+    def metrics_summary(self) -> dict[str, Any]:
+        with self.session_factory() as session:
+            pcap_count = session.scalar(select(func.count()).select_from(PcapRow)) or 0
+            job_count = session.scalar(select(func.count()).select_from(AnalysisJobRow)) or 0
+            active_jobs = (
+                session.scalar(
+                    select(func.count())
+                    .select_from(AnalysisJobRow)
+                    .where(AnalysisJobRow.status.in_(("queued", "running")))
+                )
+                or 0
+            )
+            failed_jobs = (
+                session.scalar(select(func.count()).select_from(AnalysisJobRow).where(AnalysisJobRow.status == "failed"))
+                or 0
+            )
+            alert_count = session.scalar(select(func.count()).select_from(AnomalyAlertRow)) or 0
+            critical_alerts = (
+                session.scalar(select(func.count()).select_from(AnomalyAlertRow).where(AnomalyAlertRow.severity == "critical"))
+                or 0
+            )
+        return {
+            "pcaps": pcap_count,
+            "jobs": job_count,
+            "active_jobs": active_jobs,
+            "failed_jobs": failed_jobs,
+            "alerts": alert_count,
+            "critical_alerts": critical_alerts,
+        }
 
     def _update_job(self, job_id: str, **fields: Any) -> None:
         with self.session_factory() as session:

@@ -52,14 +52,38 @@ const alerts = [
   },
 ];
 
+const jobs = [
+  {
+    id: "job-1",
+    pcap_id: "pcap-1",
+    status: "completed",
+    error: null,
+    total_records: 12,
+    total_flows: 3,
+    created_at: "2026-07-02T06:02:00Z",
+    updated_at: "2026-07-02T06:03:00Z",
+  },
+];
+
+const metrics = {
+  pcaps: 1,
+  jobs: 1,
+  active_jobs: 0,
+  failed_jobs: 0,
+  alerts: 1,
+  critical_alerts: 1,
+};
+
 describe("App", () => {
   beforeEach(() => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
-        if (url === "/pcaps") return jsonResponse(pcaps);
-        if (url === "/alerts") return jsonResponse(alerts);
+        if (url === "/pcaps?limit=50") return jsonResponse(pcaps);
+        if (url === "/alerts?limit=50") return jsonResponse(alerts);
+        if (url === "/analysis/jobs?limit=50") return jsonResponse(jobs);
+        if (url === "/metrics/summary") return jsonResponse(metrics);
         if (url === "/alerts/alert-1") return jsonResponse(alerts[0]);
         if (url === "/pcaps/upload") return jsonResponse(pcaps[0]);
         if (url === "/analysis/pcap-1/start") {
@@ -90,6 +114,8 @@ describe("App", () => {
     expect((await screen.findAllByText("traffic.pcap")).length).toBeGreaterThan(0);
     expect(await screen.findByText("10.0.0.5 -> 203.0.113.10")).toBeInTheDocument();
     expect(screen.getByText("Critical")).toBeInTheDocument();
+    expect(screen.getByText("completed")).toBeInTheDocument();
+    expect(screen.getByText("3 flows / 12 records")).toBeInTheDocument();
   });
 
   test("shows alert detail when an alert is selected", async () => {

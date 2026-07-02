@@ -20,6 +20,15 @@ export interface AnalysisJob {
   queue_job_id?: string;
 }
 
+export interface MetricsSummary {
+  pcaps: number;
+  jobs: number;
+  active_jobs: number;
+  failed_jobs: number;
+  alerts: number;
+  critical_alerts: number;
+}
+
 export interface FlowEvidence {
   flow_id: string;
   source_ip: string;

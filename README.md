@@ -44,9 +44,11 @@ POST /pcaps/upload
 GET  /pcaps
 GET  /pcaps/{pcap_id}
 POST /analysis/{pcap_id}/start
+GET  /analysis/jobs
 GET  /analysis/jobs/{job_id}
 GET  /alerts
 GET  /alerts/{alert_id}
+GET  /metrics/summary
 ```
 
 ## Environment

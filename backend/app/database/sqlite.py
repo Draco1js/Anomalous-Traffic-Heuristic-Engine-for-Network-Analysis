@@ -68,9 +68,12 @@ class SQLiteStore:
             )
         return self.get_pcap(pcap_id)
 
-    def list_pcaps(self) -> list[dict[str, Any]]:
+    def list_pcaps(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
         with self._connect() as connection:
-            rows = connection.execute("SELECT * FROM pcaps ORDER BY created_at DESC").fetchall()
+            rows = connection.execute(
+                "SELECT * FROM pcaps ORDER BY created_at DESC LIMIT ? OFFSET ?",
+                (limit, offset),
+            ).fetchall()
         return [dict(row) for row in rows]
 
     def get_pcap(self, pcap_id: str) -> dict[str, Any]:
@@ -133,9 +136,20 @@ class SQLiteStore:
             raise KeyError(f"Job not found: {job_id}")
         return dict(row)
 
-    def list_alerts(self) -> list[dict[str, Any]]:
+    def list_jobs(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
         with self._connect() as connection:
-            rows = connection.execute("SELECT * FROM anomaly_alerts ORDER BY created_at DESC").fetchall()
+            rows = connection.execute(
+                "SELECT * FROM analysis_jobs ORDER BY created_at DESC LIMIT ? OFFSET ?",
+                (limit, offset),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_alerts(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM anomaly_alerts ORDER BY created_at DESC LIMIT ? OFFSET ?",
+                (limit, offset),
+            ).fetchall()
         return [_decode_alert(dict(row)) for row in rows]
 
     def get_alert(self, alert_id: str) -> dict[str, Any]:
@@ -144,6 +158,27 @@ class SQLiteStore:
         if row is None:
             raise KeyError(f"Alert not found: {alert_id}")
         return _decode_alert(dict(row))
+
+    def metrics_summary(self) -> dict[str, Any]:
+        with self._connect() as connection:
+            pcap_count = connection.execute("SELECT COUNT(*) FROM pcaps").fetchone()[0]
+            job_count = connection.execute("SELECT COUNT(*) FROM analysis_jobs").fetchone()[0]
+            active_jobs = connection.execute(
+                "SELECT COUNT(*) FROM analysis_jobs WHERE status IN ('queued', 'running')"
+            ).fetchone()[0]
+            failed_jobs = connection.execute("SELECT COUNT(*) FROM analysis_jobs WHERE status = 'failed'").fetchone()[0]
+            alert_count = connection.execute("SELECT COUNT(*) FROM anomaly_alerts").fetchone()[0]
+            critical_alerts = connection.execute(
+                "SELECT COUNT(*) FROM anomaly_alerts WHERE severity = 'critical'"
+            ).fetchone()[0]
+        return {
+            "pcaps": pcap_count,
+            "jobs": job_count,
+            "active_jobs": active_jobs,
+            "failed_jobs": failed_jobs,
+            "alerts": alert_count,
+            "critical_alerts": critical_alerts,
+        }
 
     def _update_job(self, job_id: str, **fields: Any) -> None:
         if not fields:
