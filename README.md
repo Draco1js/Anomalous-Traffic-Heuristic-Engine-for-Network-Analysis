@@ -88,6 +88,12 @@ docker compose up --build
 
 The dashboard is served on `http://localhost:5173`, and the backend API is available on `http://localhost:8000`.
 
+Run the Docker demo E2E test against the Compose stack with:
+
+```bash
+RUN_DOCKER_E2E=1 pytest tests/e2e/test_docker_compose_demo.py
+```
+
 Security defaults:
 - PCAP uploads are extension-checked, size-limited, stored with randomized sanitized filenames, and executed asynchronously through the worker path under Docker.
 - API and frontend responses include defensive security headers.

@@ -27,7 +27,7 @@ class ZeekRunner:
         if zeek is None:
             raise ZeekUnavailableError("Zeek CLI was not found on PATH")
 
-        input_path = Path(network_input.location)
+        input_path = Path(network_input.location).resolve()
         output_dir = self.output_root / input_path.stem
         output_dir.mkdir(parents=True, exist_ok=True)
 

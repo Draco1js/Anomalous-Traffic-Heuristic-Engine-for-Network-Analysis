@@ -24,13 +24,13 @@ Deliver a browser-based network anomaly detection product that accepts PCAP file
 16. SQLAlchemy/Postgres schema management uses Alembic migrations with an initial indexed schema.
 17. IsolationForest training and inference are available behind the current anomaly model interface.
 18. Zeek JSON logs can be converted to FlowFeature JSONL for local or Colab retraining.
+19. A deterministic DNS-query PCAP fixture validates Zeek parsing and Docker Compose end-to-end analysis.
 
 ## Next Implementation Steps
 
-1. Add a real sample PCAP fixture and a Docker Compose end-to-end demo test.
-2. Add dashboard charts and model metrics once model evaluation data exists.
-3. Add live Zeek runner implementation using the existing `NetworkInput` contract.
-4. Add explicit auth and role-based access controls before exposing the app beyond trusted local/demo networks.
+1. Add dashboard charts and model metrics once model evaluation data exists.
+2. Add live Zeek runner implementation using the existing `NetworkInput` contract.
+3. Add explicit auth and role-based access controls before exposing the app beyond trusted local/demo networks.
 
 ## Live Zeek Monitoring Accommodation
 
@@ -63,3 +63,4 @@ Every change must include tests for:
 4. Fake-runner pipeline test creates an alert and explanation.
 5. Docker image can start the API.
 6. Zeek-backed PCAP analysis works inside the Docker image once a real PCAP is mounted or uploaded.
+7. `RUN_DOCKER_E2E=1 pytest tests/e2e/test_docker_compose_demo.py` completes against Docker Compose.
