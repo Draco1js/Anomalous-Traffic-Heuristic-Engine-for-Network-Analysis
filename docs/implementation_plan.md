@@ -23,14 +23,14 @@ Deliver a browser-based network anomaly detection product that accepts PCAP file
 15. PCAP, job, and alert list APIs are paginated; dashboard job history is loaded from the server, and `/metrics/summary` provides aggregate counts.
 16. SQLAlchemy/Postgres schema management uses Alembic migrations with an initial indexed schema.
 17. IsolationForest training and inference are available behind the current anomaly model interface.
+18. Zeek JSON logs can be converted to FlowFeature JSONL for local or Colab retraining.
 
 ## Next Implementation Steps
 
-1. Add full dataset conversion scripts and a Colab notebook for model retraining.
-2. Add a real sample PCAP fixture and a Docker Compose end-to-end demo test.
-3. Add dashboard charts and model metrics once model evaluation data exists.
-4. Add live Zeek runner implementation using the existing `NetworkInput` contract.
-5. Add explicit auth and role-based access controls before exposing the app beyond trusted local/demo networks.
+1. Add a real sample PCAP fixture and a Docker Compose end-to-end demo test.
+2. Add dashboard charts and model metrics once model evaluation data exists.
+3. Add live Zeek runner implementation using the existing `NetworkInput` contract.
+4. Add explicit auth and role-based access controls before exposing the app beyond trusted local/demo networks.
 
 ## Live Zeek Monitoring Accommodation
 

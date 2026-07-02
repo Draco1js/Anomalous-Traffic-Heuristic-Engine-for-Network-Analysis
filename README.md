@@ -66,10 +66,13 @@ The app also upgrades the configured SQLAlchemy database to `head` on startup so
 The default model path still points at the deterministic JSON rules. To train a local IsolationForest artifact from exported `FlowFeature` JSONL rows:
 
 ```bash
+python -m ml.datasets.export_features --logs-dir data/zeek_logs/run-1 --output data/features.jsonl
 python -m ml.training.train_isolation_forest --input data/features.jsonl --output ml/artifacts/isolation_forest.joblib
 ```
 
 Set `ANOMALY_MODEL_PATH=ml/artifacts/isolation_forest.joblib` to use the trained artifact. Missing or invalid artifacts fall back to the deterministic baseline.
+
+For Colab retraining, open `notebooks/retrain_isolation_forest_colab.ipynb`.
 
 ## Environment
 
