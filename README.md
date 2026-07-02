@@ -51,6 +51,16 @@ GET  /alerts/{alert_id}
 GET  /metrics/summary
 ```
 
+## Database Migrations
+
+The SQLAlchemy/Postgres path is managed by Alembic. Apply migrations with:
+
+```bash
+DATABASE_URL=postgresql+psycopg://anomaly:anomaly@localhost:5432/anomaly alembic upgrade head
+```
+
+The app also upgrades the configured SQLAlchemy database to `head` on startup so Docker Compose environments come up with the expected schema.
+
 ## Environment
 
 Copy `.env.example` to `.env` and set `GEMINI_API_KEY` when Gemini explanations are needed. Do not commit `.env`.

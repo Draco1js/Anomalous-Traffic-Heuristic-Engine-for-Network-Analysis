@@ -1,17 +1,16 @@
 from __future__ import annotations
 
 import json
-import time
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, create_engine, func, select
-from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
-from backend.app.core.config import db_init_retries, db_max_overflow, db_pool_size
+from backend.app.core.config import db_max_overflow, db_pool_size
+from backend.app.database.migrate import run_migrations
 from backend.app.schemas.network import AnalysisReport
 
 
@@ -69,18 +68,7 @@ class SQLAlchemyStore:
                 pool_recycle=1800,
             )
         self.session_factory = sessionmaker(self.engine, expire_on_commit=False, future=True)
-        self._create_schema_with_retry()
-
-    def _create_schema_with_retry(self) -> None:
-        retries = db_init_retries()
-        for attempt in range(retries):
-            try:
-                Base.metadata.create_all(self.engine)
-                return
-            except OperationalError:
-                if attempt == retries - 1:
-                    raise
-                time.sleep(1)
+        run_migrations(url)
 
     def create_pcap(self, filename: str, path: Path) -> dict[str, Any]:
         pcap = PcapRow(id=str(uuid4()), filename=filename, path=str(path))

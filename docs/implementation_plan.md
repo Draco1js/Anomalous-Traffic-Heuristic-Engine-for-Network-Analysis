@@ -21,16 +21,16 @@ Deliver a browser-based network anomaly detection product that accepts PCAP file
 13. React dashboard supports PCAP upload, analysis start, recent job polling, alert listing, and alert detail review.
 14. Upload handling enforces safe filenames, bounded file size, security headers, configurable CORS/trusted hosts, and Postgres pool settings.
 15. PCAP, job, and alert list APIs are paginated; dashboard job history is loaded from the server, and `/metrics/summary` provides aggregate counts.
+16. SQLAlchemy/Postgres schema management uses Alembic migrations with an initial indexed schema.
 
 ## Next Implementation Steps
 
-1. Add Alembic migrations instead of metadata-based table creation.
-2. Replace the JSON rule artifact with a trained `IsolationForest` artifact behind the current anomaly model interface.
-3. Add full dataset conversion scripts and a Colab notebook for model retraining.
-4. Add a real sample PCAP fixture and a Docker Compose end-to-end demo test.
-5. Add dashboard charts and model metrics once model evaluation data exists.
-6. Add live Zeek runner implementation using the existing `NetworkInput` contract.
-7. Add explicit auth and role-based access controls before exposing the app beyond trusted local/demo networks.
+1. Replace the JSON rule artifact with a trained `IsolationForest` artifact behind the current anomaly model interface.
+2. Add full dataset conversion scripts and a Colab notebook for model retraining.
+3. Add a real sample PCAP fixture and a Docker Compose end-to-end demo test.
+4. Add dashboard charts and model metrics once model evaluation data exists.
+5. Add live Zeek runner implementation using the existing `NetworkInput` contract.
+6. Add explicit auth and role-based access controls before exposing the app beyond trusted local/demo networks.
 
 ## Live Zeek Monitoring Accommodation
 

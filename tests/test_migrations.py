@@ -1,0 +1,65 @@
+from pathlib import Path
+
+from sqlalchemy import create_engine, inspect, text
+
+from backend.app.database.migrate import run_migrations
+from backend.app.database.sqlalchemy_store import Base, SQLAlchemyStore
+
+
+def test_alembic_initial_migration_creates_expected_tables_and_indexes(tmp_path: Path) -> None:
+    database_path = tmp_path / "migrations.sqlite3"
+    url = f"sqlite:///{database_path}"
+
+    run_migrations(url)
+
+    engine = create_engine(url, future=True)
+    inspector = inspect(engine)
+
+    assert {"pcaps", "analysis_jobs", "anomaly_alerts", "alembic_version"}.issubset(set(inspector.get_table_names()))
+    assert _index_names(inspector, "analysis_jobs") >= {
+        "ix_analysis_jobs_created_at",
+        "ix_analysis_jobs_pcap_id",
+        "ix_analysis_jobs_status",
+    }
+    assert _index_names(inspector, "anomaly_alerts") >= {
+        "ix_anomaly_alerts_created_at",
+        "ix_anomaly_alerts_job_id",
+        "ix_anomaly_alerts_severity",
+    }
+
+    with engine.connect() as connection:
+        version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+
+    assert version == "0001_initial_schema"
+
+
+def test_sqlalchemy_store_uses_migrations_for_schema_bootstrap(tmp_path: Path) -> None:
+    database_path = tmp_path / "store.sqlite3"
+    store = SQLAlchemyStore(f"sqlite:///{database_path}")
+
+    pcap = store.create_pcap("traffic.pcap", tmp_path / "traffic.pcap")
+
+    assert pcap["filename"] == "traffic.pcap"
+    assert store.metrics_summary()["pcaps"] == 1
+
+
+def test_alembic_initial_migration_versions_legacy_metadata_schema(tmp_path: Path) -> None:
+    database_path = tmp_path / "legacy.sqlite3"
+    url = f"sqlite:///{database_path}"
+    engine = create_engine(url, future=True)
+    Base.metadata.create_all(engine)
+
+    run_migrations(url)
+
+    inspector = inspect(engine)
+    assert "alembic_version" in inspector.get_table_names()
+    assert "ix_analysis_jobs_status" in _index_names(inspector, "analysis_jobs")
+
+    with engine.connect() as connection:
+        version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+
+    assert version == "0001_initial_schema"
+
+
+def _index_names(inspector, table_name: str) -> set[str]:
+    return {index["name"] for index in inspector.get_indexes(table_name)}
