@@ -19,6 +19,7 @@ Deliver a browser-based network anomaly detection product that accepts PCAP file
 11. SQLAlchemy store support allows the same persistence contract to run against Postgres in Docker.
 12. Redis/RQ queue support lets the API enqueue analysis jobs and lets `backend.app.workers.run_worker` execute them.
 13. React dashboard supports PCAP upload, analysis start, recent job polling, alert listing, and alert detail review.
+14. Upload handling enforces safe filenames, bounded file size, security headers, configurable CORS/trusted hosts, and Postgres pool settings.
 
 ## Next Implementation Steps
 
@@ -29,6 +30,7 @@ Deliver a browser-based network anomaly detection product that accepts PCAP file
 5. Add a real sample PCAP fixture and a Docker Compose end-to-end demo test.
 6. Add dashboard charts and model metrics once model evaluation data exists.
 7. Add live Zeek runner implementation using the existing `NetworkInput` contract.
+8. Add explicit auth and role-based access controls before exposing the app beyond trusted local/demo networks.
 
 ## Live Zeek Monitoring Accommodation
 

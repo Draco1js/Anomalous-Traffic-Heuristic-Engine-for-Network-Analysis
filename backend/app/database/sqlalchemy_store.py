@@ -12,7 +12,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.sql import func
 
-from backend.app.core.config import db_init_retries
+from backend.app.core.config import db_init_retries, db_max_overflow, db_pool_size
 from backend.app.schemas.network import AnalysisReport
 
 
@@ -58,8 +58,17 @@ class AnomalyAlertRow(Base):
 
 class SQLAlchemyStore:
     def __init__(self, url: str) -> None:
-        connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
-        self.engine = create_engine(url, future=True, connect_args=connect_args)
+        if url.startswith("sqlite"):
+            self.engine = create_engine(url, future=True, connect_args={"check_same_thread": False})
+        else:
+            self.engine = create_engine(
+                url,
+                future=True,
+                pool_pre_ping=True,
+                pool_size=db_pool_size(),
+                max_overflow=db_max_overflow(),
+                pool_recycle=1800,
+            )
         self.session_factory = sessionmaker(self.engine, expire_on_commit=False, future=True)
         self._create_schema_with_retry()
 

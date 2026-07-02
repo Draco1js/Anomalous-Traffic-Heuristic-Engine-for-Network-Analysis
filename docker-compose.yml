@@ -15,6 +15,11 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://anomaly:anomaly@postgres:5432/anomaly
       REDIS_URL: redis://redis:6379/0
+      CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      TRUSTED_HOSTS: localhost,127.0.0.1,backend
+      MAX_UPLOAD_BYTES: "104857600"
+      DB_POOL_SIZE: "10"
+      DB_MAX_OVERFLOW: "20"
       ANALYSIS_QUEUE_MODE: redis
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
@@ -36,6 +41,10 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://anomaly:anomaly@postgres:5432/anomaly
       REDIS_URL: redis://redis:6379/0
+      TRUSTED_HOSTS: localhost,127.0.0.1,backend
+      MAX_UPLOAD_BYTES: "104857600"
+      DB_POOL_SIZE: "10"
+      DB_MAX_OVERFLOW: "20"
       ANALYSIS_QUEUE_MODE: redis
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}

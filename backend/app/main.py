@@ -1,27 +1,43 @@
 from __future__ import annotations
 
-import shutil
+import re
 from pathlib import Path
+from uuid import uuid4
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from backend.app.core.config import queue_mode
+from backend.app.core.config import cors_origins, max_upload_bytes, queue_mode, trusted_hosts
 from backend.app.database.factory import create_store
 from backend.app.services.jobs import AnalysisJobService
 from backend.app.services.queue import RQAnalysisQueue
 
 
 app = FastAPI(title="Anomaly Detection Engine", version="0.1.0")
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=trusted_hosts())
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 UPLOAD_DIR = Path("data/uploads")
 STORE = create_store()
+ALLOWED_PCAP_SUFFIXES = {".pcap", ".pcapng"}
+SAFE_FILENAME_PATTERN = re.compile(r"[^A-Za-z0-9_.-]+")
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next) -> Response:
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+    return response
 
 
 @app.get("/health")
@@ -43,14 +59,32 @@ def get_job_service() -> AnalysisJobService:
 @app.post("/pcaps/upload")
 def upload_pcap(file: UploadFile = File(...)) -> dict:
     suffix = Path(file.filename or "").suffix.lower()
-    if suffix not in {".pcap", ".pcapng"}:
+    if suffix not in ALLOWED_PCAP_SUFFIXES:
         raise HTTPException(status_code=400, detail="Only .pcap and .pcapng files are supported")
 
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    target = UPLOAD_DIR / Path(file.filename or "upload.pcap").name
-    with target.open("wb") as handle:
-        shutil.copyfileobj(file.file, handle)
+    original_name = _safe_filename(file.filename or f"upload{suffix}")
+    target = UPLOAD_DIR / f"{uuid4().hex}_{original_name}"
+    bytes_written = 0
+
+    try:
+        with target.open("wb") as handle:
+            while chunk := file.file.read(1024 * 1024):
+                bytes_written += len(chunk)
+                if bytes_written > max_upload_bytes():
+                    raise HTTPException(status_code=413, detail="Uploaded PCAP exceeds the configured size limit")
+                handle.write(chunk)
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+
     return get_store().create_pcap(filename=target.name, path=target)
+
+
+def _safe_filename(filename: str) -> str:
+    name = Path(filename).name
+    sanitized = SAFE_FILENAME_PATTERN.sub("_", name).strip("._")
+    return sanitized or "upload.pcap"
 
 
 @app.get("/pcaps")

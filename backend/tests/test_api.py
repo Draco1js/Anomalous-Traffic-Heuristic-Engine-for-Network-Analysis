@@ -24,6 +24,52 @@ def test_upload_rejects_non_pcap() -> None:
     assert response.json()["detail"] == "Only .pcap and .pcapng files are supported"
 
 
+def test_upload_sanitizes_filename(tmp_path, monkeypatch) -> None:
+    from backend.app import main
+
+    store = SQLiteStore(tmp_path / "api.sqlite3")
+    app.state.store = store
+    monkeypatch.setattr(main, "UPLOAD_DIR", tmp_path / "uploads")
+    client = TestClient(app)
+
+    response = client.post("/pcaps/upload", files={"file": ("../../evil traffic.pcap", b"pcap")})
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert ".." not in payload["filename"]
+    assert "/" not in payload["filename"]
+    assert payload["filename"].endswith("evil_traffic.pcap")
+
+    del app.state.store
+
+
+def test_upload_enforces_size_limit(tmp_path, monkeypatch) -> None:
+    from backend.app import main
+
+    store = SQLiteStore(tmp_path / "api.sqlite3")
+    app.state.store = store
+    monkeypatch.setattr(main, "UPLOAD_DIR", tmp_path / "uploads")
+    monkeypatch.setenv("MAX_UPLOAD_BYTES", "4")
+    client = TestClient(app)
+
+    response = client.post("/pcaps/upload", files={"file": ("traffic.pcap", b"12345")})
+
+    assert response.status_code == 413
+    assert list((tmp_path / "uploads").glob("*")) == []
+
+    del app.state.store
+
+
+def test_security_headers_are_set() -> None:
+    client = TestClient(app)
+
+    response = client.get("/health")
+
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["referrer-policy"] == "no-referrer"
+
+
 def test_upload_list_start_job_and_list_alerts(tmp_path) -> None:
     store = SQLiteStore(tmp_path / "api.sqlite3")
 
