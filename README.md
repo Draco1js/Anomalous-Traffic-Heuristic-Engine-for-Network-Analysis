@@ -12,6 +12,7 @@ The first complete implementation targets repeatable PCAP analysis. The input la
 - Load a JSON model artifact from `ml/models/baseline_rules.json`, with fallback behavior for missing artifacts.
 - Generate Gemini explanations when configured, with a local fallback.
 - Persist uploaded PCAPs, analysis jobs, and generated alerts in SQLite.
+- Support a Postgres-ready SQLAlchemy store and Redis/RQ analysis queue mode for Docker.
 - Expose FastAPI endpoints for uploads, job execution/status, and alerts.
 - Include tests for parser, feature extraction, scoring, explanations, and pipeline orchestration.
 
@@ -40,6 +41,8 @@ GET  /alerts/{alert_id}
 ## Environment
 
 Copy `.env.example` to `.env` and set `GEMINI_API_KEY` when Gemini explanations are needed. Do not commit `.env`.
+
+Set `ANALYSIS_QUEUE_MODE=sync` for local synchronous execution, or `ANALYSIS_QUEUE_MODE=redis` when running the Docker Compose backend and worker.
 
 ## Roadmap
 

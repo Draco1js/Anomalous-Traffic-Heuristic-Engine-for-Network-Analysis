@@ -74,3 +74,25 @@ def test_analysis_job_service_marks_failures(tmp_path: Path) -> None:
 
     assert job["status"] == "failed"
     assert job["error"] == "zeek unavailable"
+
+
+def test_analysis_job_service_can_enqueue_without_running(tmp_path: Path) -> None:
+    pcap_path = tmp_path / "traffic.pcap"
+    pcap_path.write_bytes(b"pcap")
+    store = SQLiteStore(tmp_path / "jobs.sqlite3")
+    pcap = store.create_pcap("traffic.pcap", pcap_path)
+    enqueued: list[str] = []
+
+    class FakeQueue:
+        def enqueue(self, job_id: str) -> str:
+            enqueued.append(job_id)
+            return "rq-job-1"
+
+    def should_not_run(source):
+        raise AssertionError("analysis should not run when queued")
+
+    job = AnalysisJobService(store, analyze_func=should_not_run, queue=FakeQueue()).start_pcap_analysis(pcap["id"])
+
+    assert job["status"] == "queued"
+    assert job["queue_job_id"] == "rq-job-1"
+    assert enqueued == [job["id"]]

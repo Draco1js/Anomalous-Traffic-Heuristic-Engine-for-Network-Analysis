@@ -5,13 +5,15 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 
-from backend.app.database.sqlite import SQLiteStore
+from backend.app.core.config import queue_mode
+from backend.app.database.factory import create_store
 from backend.app.services.jobs import AnalysisJobService
+from backend.app.services.queue import RQAnalysisQueue
 
 
 app = FastAPI(title="Anomaly Detection Engine", version="0.1.0")
 UPLOAD_DIR = Path("data/uploads")
-STORE = SQLiteStore()
+STORE = create_store()
 
 
 @app.get("/health")
@@ -19,12 +21,15 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-def get_store() -> SQLiteStore:
+def get_store():
     return getattr(app.state, "store", STORE)
 
 
 def get_job_service() -> AnalysisJobService:
-    return getattr(app.state, "job_service", AnalysisJobService(get_store()))
+    if hasattr(app.state, "job_service"):
+        return app.state.job_service
+    queue = RQAnalysisQueue() if queue_mode() == "redis" else None
+    return AnalysisJobService(get_store(), queue=queue)
 
 
 @app.post("/pcaps/upload")

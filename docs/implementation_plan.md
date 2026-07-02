@@ -16,16 +16,17 @@ Deliver a browser-based network anomaly detection product that accepts PCAP file
 8. SQLite persists uploaded PCAPs, analysis jobs, and anomaly alerts for the local MVP.
 9. FastAPI exposes `/health`, `/pcaps/upload`, `/pcaps`, `/pcaps/{pcap_id}`, `/analysis/{pcap_id}/start`, `/analysis/jobs/{job_id}`, `/alerts`, and `/alerts/{alert_id}`.
 10. `load_anomaly_model` loads a JSON rule artifact from `ml/models/baseline_rules.json` or `ANOMALY_MODEL_PATH`, with deterministic fallback behavior.
+11. SQLAlchemy store support allows the same persistence contract to run against Postgres in Docker.
+12. Redis/RQ queue support lets the API enqueue analysis jobs and lets `backend.app.workers.run_worker` execute them.
 
 ## Next Implementation Steps
 
-1. Replace the current SQLite store with SQLAlchemy models backed by Postgres.
-2. Move analysis execution into a Redis-backed worker so uploads return immediately.
-3. Replace the JSON rule artifact with a trained `IsolationForest` artifact behind the current anomaly model interface.
-4. Add full dataset conversion scripts and a Colab notebook for model retraining.
-5. Build the full React dashboard: upload, job status, alert table, alert detail, metrics, and settings.
-6. Add Docker worker service once background jobs are introduced.
-7. Add live Zeek runner implementation using the existing `NetworkInput` contract.
+1. Add Alembic migrations instead of metadata-based table creation.
+2. Replace the JSON rule artifact with a trained `IsolationForest` artifact behind the current anomaly model interface.
+3. Add full dataset conversion scripts and a Colab notebook for model retraining.
+4. Build the full React dashboard: upload, job status, alert table, alert detail, metrics, and settings.
+5. Add a real sample PCAP fixture and a Docker Compose end-to-end demo test.
+6. Add live Zeek runner implementation using the existing `NetworkInput` contract.
 
 ## Live Zeek Monitoring Accommodation
 
