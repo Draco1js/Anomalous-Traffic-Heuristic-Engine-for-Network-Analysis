@@ -1,0 +1,49 @@
+import type { AlertRecord, AnalysisJob, PcapRecord } from "../types";
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, options);
+  if (!response.ok) {
+    let detail = response.statusText;
+    try {
+      const payload = (await response.json()) as { detail?: string };
+      detail = payload.detail ?? detail;
+    } catch {
+      detail = response.statusText;
+    }
+    throw new Error(detail);
+  }
+  return (await response.json()) as T;
+}
+
+export function listPcaps(): Promise<PcapRecord[]> {
+  return request<PcapRecord[]>("/pcaps");
+}
+
+export function uploadPcap(file: File): Promise<PcapRecord> {
+  const body = new FormData();
+  body.append("file", file);
+  return request<PcapRecord>("/pcaps/upload", {
+    method: "POST",
+    body,
+  });
+}
+
+export function startAnalysis(pcapId: string): Promise<AnalysisJob> {
+  return request<AnalysisJob>(`/analysis/${pcapId}/start`, {
+    method: "POST",
+  });
+}
+
+export function getJob(jobId: string): Promise<AnalysisJob> {
+  return request<AnalysisJob>(`/analysis/jobs/${jobId}`);
+}
+
+export function listAlerts(): Promise<AlertRecord[]> {
+  return request<AlertRecord[]>("/alerts");
+}
+
+export function getAlert(alertId: string): Promise<AlertRecord> {
+  return request<AlertRecord>(`/alerts/${alertId}`);
+}

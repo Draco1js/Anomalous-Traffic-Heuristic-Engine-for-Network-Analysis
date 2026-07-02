@@ -4,6 +4,7 @@ import shutil
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app.core.config import queue_mode
 from backend.app.database.factory import create_store
@@ -12,6 +13,13 @@ from backend.app.services.queue import RQAnalysisQueue
 
 
 app = FastAPI(title="Anomaly Detection Engine", version="0.1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 UPLOAD_DIR = Path("data/uploads")
 STORE = create_store()
 

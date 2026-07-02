@@ -14,6 +14,7 @@ The first complete implementation targets repeatable PCAP analysis. The input la
 - Persist uploaded PCAPs, analysis jobs, and generated alerts in SQLite.
 - Support a Postgres-ready SQLAlchemy store and Redis/RQ analysis queue mode for Docker.
 - Expose FastAPI endpoints for uploads, job execution/status, and alerts.
+- Provide a React dashboard for PCAP upload, job status, alerts, and alert detail review.
 - Include tests for parser, feature extraction, scoring, explanations, and pipeline orchestration.
 
 ## Quick Start
@@ -23,6 +24,16 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 pytest
+```
+
+Frontend:
+
+```bash
+cd frontend
+npm install
+npm test
+npm run build
+npm run dev
 ```
 
 ## API Surface
@@ -43,6 +54,14 @@ GET  /alerts/{alert_id}
 Copy `.env.example` to `.env` and set `GEMINI_API_KEY` when Gemini explanations are needed. Do not commit `.env`.
 
 Set `ANALYSIS_QUEUE_MODE=sync` for local synchronous execution, or `ANALYSIS_QUEUE_MODE=redis` when running the Docker Compose backend and worker.
+
+## Docker
+
+```bash
+docker compose up --build
+```
+
+The dashboard is served on `http://localhost:5173`, and the backend API is available on `http://localhost:8000`.
 
 ## Roadmap
 

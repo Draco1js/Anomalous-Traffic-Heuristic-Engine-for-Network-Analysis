@@ -1,0 +1,120 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { App } from "./App";
+
+const pcaps = [
+  {
+    id: "pcap-1",
+    filename: "traffic.pcap",
+    path: "data/uploads/traffic.pcap",
+    created_at: "2026-07-02T06:00:00Z",
+  },
+];
+
+const alerts = [
+  {
+    id: "alert-1",
+    job_id: "job-1",
+    flow_id: "C1",
+    severity: "critical",
+    score: 0.92,
+    flow: {
+      flow_id: "C1",
+      source_ip: "10.0.0.5",
+      destination_ip: "203.0.113.10",
+      protocol: "tcp",
+      service: "unknown",
+      duration: 800,
+      origin_bytes: 2000000,
+      response_bytes: 10,
+      missed_bytes: 5,
+      dns_query_count: 0,
+      http_event_count: 0,
+      weird_event_count: 3,
+      unique_destination_ports: 1,
+      connection_state: "REJ",
+    },
+    anomaly: {
+      flow_id: "C1",
+      score: 0.92,
+      threshold: 0.65,
+      is_anomaly: true,
+      severity: "critical",
+      reasons: ["3 Zeek weird event(s)"],
+    },
+    explanation: {
+      provider: "local",
+      model: "template",
+      text: "Critical alert explanation",
+      used_fallback: true,
+    },
+    created_at: "2026-07-02T06:01:00Z",
+  },
+];
+
+describe("App", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/pcaps") return jsonResponse(pcaps);
+        if (url === "/alerts") return jsonResponse(alerts);
+        if (url === "/alerts/alert-1") return jsonResponse(alerts[0]);
+        if (url === "/pcaps/upload") return jsonResponse(pcaps[0]);
+        if (url === "/analysis/pcap-1/start") {
+          return jsonResponse({
+            id: "job-1",
+            pcap_id: "pcap-1",
+            status: "queued",
+            error: null,
+            total_records: 0,
+            total_flows: 0,
+            created_at: "2026-07-02T06:02:00Z",
+            updated_at: "2026-07-02T06:02:00Z",
+          });
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test("renders dashboard data from the API", async () => {
+    render(<App />);
+
+    expect(await screen.findByText("Anomaly Detection Engine")).toBeInTheDocument();
+    expect((await screen.findAllByText("traffic.pcap")).length).toBeGreaterThan(0);
+    expect(await screen.findByText("10.0.0.5 -> 203.0.113.10")).toBeInTheDocument();
+    expect(screen.getByText("Critical")).toBeInTheDocument();
+  });
+
+  test("shows alert detail when an alert is selected", async () => {
+    render(<App />);
+
+    fireEvent.click(await screen.findByText("10.0.0.5 -> 203.0.113.10"));
+
+    expect(await screen.findByText("Critical alert explanation")).toBeInTheDocument();
+    expect(screen.getByText("3 Zeek weird event(s)")).toBeInTheDocument();
+  });
+
+  test("rejects unsupported upload extensions before calling the API", async () => {
+    render(<App />);
+    const input = screen.getByTestId("pcap-input");
+    const file = new File(["text"], "notes.txt", { type: "text/plain" });
+
+    fireEvent.change(input, { target: { files: [file] } });
+
+    expect(await screen.findByText("Only .pcap and .pcapng files are supported")).toBeInTheDocument();
+  });
+});
+
+function jsonResponse(payload: unknown, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
