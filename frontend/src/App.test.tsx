@@ -65,6 +65,20 @@ const jobs = [
   },
 ];
 
+const failedJobs = [
+  ...jobs,
+  {
+    id: "job-2",
+    pcap_id: "pcap-1",
+    status: "failed",
+    error: "Command '['/usr/local/zeek/bin/zeek', '-r', 'data/uploads/bad.pcap', 'LogAscii::use_json=T']' returned non-zero exit status 1.",
+    total_records: 0,
+    total_flows: 0,
+    created_at: "2026-07-02T06:04:00Z",
+    updated_at: "2026-07-02T06:05:00Z",
+  },
+];
+
 const metrics = {
   pcaps: 1,
   jobs: 1,
@@ -82,7 +96,7 @@ describe("App", () => {
         const url = String(input);
         if (url === "/pcaps?limit=50") return jsonResponse(pcaps);
         if (url === "/alerts?limit=50") return jsonResponse(alerts);
-        if (url === "/analysis/jobs?limit=50") return jsonResponse(jobs);
+        if (url === "/analysis/jobs?limit=50") return jsonResponse(failedJobs);
         if (url === "/metrics/summary") return jsonResponse(metrics);
         if (url === "/alerts/alert-1") return jsonResponse(alerts[0]);
         if (url === "/pcaps/upload") return jsonResponse(pcaps[0]);
@@ -110,12 +124,14 @@ describe("App", () => {
   test("renders dashboard data from the API", async () => {
     render(<App />);
 
-    expect(await screen.findByText("Anomaly Detection Engine")).toBeInTheDocument();
+    expect(await screen.findByText("CLOVE")).toBeInTheDocument();
     expect((await screen.findAllByText("traffic.pcap")).length).toBeGreaterThan(0);
     expect(await screen.findByText("10.0.0.5 -> 203.0.113.10")).toBeInTheDocument();
     expect(screen.getByText("Critical")).toBeInTheDocument();
     expect(screen.getByText("completed")).toBeInTheDocument();
     expect(screen.getByText("3 flows / 12 records")).toBeInTheDocument();
+    expect(screen.getByText("Zeek could not parse this capture. Verify the PCAP is valid and rerun analysis.")).toBeInTheDocument();
+    expect(screen.queryByText((content) => content.includes("/usr/local/zeek"))).not.toBeInTheDocument();
   });
 
   test("shows alert detail when an alert is selected", async () => {
@@ -125,6 +141,7 @@ describe("App", () => {
 
     expect(await screen.findByText("Critical alert explanation")).toBeInTheDocument();
     expect(screen.getByText("3 Zeek weird event(s)")).toBeInTheDocument();
+    expect(screen.getByText(/"source_ip": "10.0.0.5"/)).toBeInTheDocument();
   });
 
   test("rejects unsupported upload extensions before calling the API", async () => {

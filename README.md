@@ -1,6 +1,6 @@
-# Anomaly Detection Engine
+# AI Anomaly Detection Engine
 
-Network-level anomaly detection product built around PCAP ingestion, Zeek log extraction, feature engineering, anomaly scoring, Gemini explanations, and a browser dashboard.
+Network-level anomaly detection product built around PCAP ingestion, Zeek log extraction, feature engineering, anomaly scoring, Gemini explanations, and a browser dashboard. The default runtime product name is `CLOVE`, but it is configurable.
 
 The first complete implementation targets repeatable PCAP analysis. The input layer is intentionally abstracted so live Zeek monitoring can be added later as another input source without replacing the ML, alerting, explanation, or dashboard layers.
 
@@ -78,6 +78,8 @@ For Colab retraining, open `notebooks/retrain_isolation_forest_colab.ipynb`.
 
 Copy `.env.example` to `.env` and set `GEMINI_API_KEY` when Gemini explanations are needed. Do not commit `.env`.
 
+Set `APP_NAME`, `VITE_APP_NAME`, and `VITE_APP_SUBTITLE` to rename the backend API and frontend UI without code changes.
+
 Set `ANALYSIS_QUEUE_MODE=sync` for local synchronous execution, or `ANALYSIS_QUEUE_MODE=redis` when running the Docker Compose backend and worker.
 
 ## Docker
@@ -101,4 +103,4 @@ Security defaults:
 
 ## Roadmap
 
-See `docs/implementation_plan.md` for the full step-by-step build plan.
+See `docs/srs_and_timeline.md` for the SRS/timeline and `docs/implementation_plan.md` for the implementation plan.

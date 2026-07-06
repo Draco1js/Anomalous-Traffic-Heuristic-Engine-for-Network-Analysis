@@ -5,8 +5,8 @@
 body {
   margin: 0;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  background: #f4f6f8;
-  color: #17202a;
+  background: #f3f5f7;
+  color: #18212b;
 }
 
 button,
@@ -19,9 +19,9 @@ button {
 }
 
 .app-shell {
-  max-width: 1280px;
+  width: min(100% - 32px, 1440px);
   margin: 0 auto;
-  padding: 28px 20px 40px;
+  padding: 24px 0 40px;
 }
 
 .topbar {
@@ -41,7 +41,7 @@ p {
 }
 
 h1 {
-  font-size: 28px;
+  font-size: 26px;
   line-height: 1.15;
 }
 
@@ -68,7 +68,18 @@ p {
 button,
 .metric-card,
 .panel {
-  border-radius: 8px;
+  border-radius: 6px;
+}
+
+.brand-block {
+  min-width: 0;
+}
+
+.brand-block h1,
+.brand-block p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .status-pill {
@@ -141,7 +152,7 @@ button,
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 0.95fr) minmax(420px, 1.05fr);
+  grid-template-columns: minmax(0, 0.95fr) minmax(360px, 1.05fr);
   gap: 18px;
   margin-top: 18px;
 }
@@ -164,6 +175,19 @@ button,
   justify-content: space-between;
   gap: 16px;
   padding: 18px;
+  min-width: 0;
+}
+
+.upload-copy {
+  min-width: 0;
+  width: 100%;
+}
+
+.upload-copy p {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .panel-header {
@@ -178,6 +202,7 @@ button,
 .actions {
   display: flex;
   align-items: center;
+  flex: 0 0 auto;
   gap: 10px;
 }
 
@@ -282,6 +307,7 @@ small {
   color: #ad2f3b;
   font-size: 12px;
   font-style: normal;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
@@ -393,6 +419,22 @@ dd {
   line-height: 1.5;
 }
 
+.evidence-json {
+  max-height: 220px;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid #e2e7ed;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #34495e;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .empty-state {
   display: grid;
   place-items: center;
@@ -420,7 +462,7 @@ dd {
   }
 }
 
-@media (max-width: 980px) {
+@media (max-width: 1180px) {
   .metrics-grid,
   .workspace {
     grid-template-columns: 1fr;
@@ -433,7 +475,8 @@ dd {
 
 @media (max-width: 680px) {
   .app-shell {
-    padding: 20px 12px 32px;
+    width: min(100% - 20px, 1440px);
+    padding: 18px 0 32px;
   }
 
   .topbar,
@@ -444,10 +487,11 @@ dd {
 
   .actions {
     width: 100%;
+    flex-wrap: wrap;
   }
 
   .actions button {
-    flex: 1;
+    flex: 1 1 140px;
   }
 
   .metrics-grid {

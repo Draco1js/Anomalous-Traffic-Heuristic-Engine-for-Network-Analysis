@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
@@ -15,6 +15,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { getAlert, getMetricsSummary, listAlerts, listJobs, listPcaps, startAnalysis, uploadPcap } from "./api/client";
+import { APP_NAME, APP_SUBTITLE } from "./config";
 import type { AlertRecord, AnalysisJob, JobStatus, MetricsSummary, Severity } from "./types";
 import "./style.css";
 
@@ -33,6 +34,10 @@ function Dashboard() {
   const [selectedPcapId, setSelectedPcapId] = useState<string | null>(null);
   const [selectedAlertId, setSelectedAlertId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    document.title = APP_NAME;
+  }, []);
 
   const pcapsQuery = useQuery({ queryKey: ["pcaps"], queryFn: listPcaps });
   const jobsQuery = useQuery({
@@ -93,9 +98,9 @@ function Dashboard() {
   return (
     <main className="app-shell">
       <header className="topbar">
-        <div>
-          <h1>Anomaly Detection Engine</h1>
-          <p>Network traffic analysis dashboard</p>
+        <div className="brand-block">
+          <h1>{APP_NAME}</h1>
+          <p>{APP_SUBTITLE}</p>
         </div>
         <div className="status-pill" title="Backend health is checked through data requests">
           <Activity size={18} aria-hidden="true" />
@@ -122,9 +127,9 @@ function Dashboard() {
       <section className="workspace">
         <div className="primary-column">
           <section className="panel upload-panel">
-            <div>
+            <div className="upload-copy">
               <h2>PCAP Intake</h2>
-              <p>{selectedPcap ? selectedPcap.filename : "No PCAP selected"}</p>
+              <p title={selectedPcap?.filename}>{selectedPcap ? selectedPcap.filename : "No PCAP selected"}</p>
             </div>
             <div className="actions">
               <input
@@ -257,13 +262,14 @@ function PanelHeader({ title, action }: { title: string; action?: React.ReactNod
 }
 
 function JobItem({ job }: { job: AnalysisJob }) {
+  const errorSummary = job.error ? summarizeJobError(job.error) : null;
   return (
     <div className="job-item">
       <StatusIcon status={job.status} />
       <div>
         <strong>{job.status}</strong>
         <small>{job.total_flows} flows / {job.total_records} records</small>
-        {job.error ? <em>{job.error}</em> : null}
+        {errorSummary ? <em title={job.error ?? undefined}>{errorSummary}</em> : null}
       </div>
     </div>
   );
@@ -324,6 +330,10 @@ function AlertDetail({ alert }: { alert: AlertRecord }) {
         <h3>Explanation</h3>
         <p className="explanation">{alert.explanation?.text ?? "No explanation stored"}</p>
       </div>
+      <div>
+        <h3>Flow Evidence</h3>
+        <pre className="evidence-json">{JSON.stringify(alert.flow, null, 2)}</pre>
+      </div>
     </div>
   );
 }
@@ -339,6 +349,16 @@ function buildSummary(metrics: MetricsSummary | undefined, pcapCount: number, al
     critical: metrics?.critical_alerts ?? 0,
     activeJobs: metrics?.active_jobs ?? jobs.filter((job) => job.status === "queued" || job.status === "running").length,
   };
+}
+
+function summarizeJobError(error: string) {
+  if (error.includes("zeek") || error.includes("Zeek")) {
+    return "Zeek could not parse this capture. Verify the PCAP is valid and rerun analysis.";
+  }
+  if (error.length > 140) {
+    return `${error.slice(0, 137)}...`;
+  }
+  return error;
 }
 
 function formatDate(value: string) {

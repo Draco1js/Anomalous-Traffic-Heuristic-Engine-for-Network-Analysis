@@ -17,6 +17,8 @@ dist/
 .vite/
 package-lock.json
 .npm/
+test-results/
+playwright-report/
 
 data/uploads/
 data/zeek_logs/

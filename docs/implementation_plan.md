@@ -2,7 +2,7 @@
 
 ## Objective
 
-Deliver a browser-based network anomaly detection product that accepts PCAP files first, extracts Zeek logs, builds flow-level features, scores anomalies, explains alerts with Gemini or a local fallback, and leaves a clear extension point for live Zeek monitoring.
+Deliver a browser-based network anomaly detection product, currently defaulting to `CLOVE`, that accepts PCAP files first, extracts Zeek logs, builds flow-level features, scores anomalies, explains alerts with Gemini or a local fallback, and leaves a clear extension point for live Zeek monitoring.
 
 ## Current Implementation Baseline
 
@@ -25,12 +25,15 @@ Deliver a browser-based network anomaly detection product that accepts PCAP file
 17. IsolationForest training and inference are available behind the current anomaly model interface.
 18. Zeek JSON logs can be converted to FlowFeature JSONL for local or Colab retraining.
 19. A deterministic DNS-query PCAP fixture validates Zeek parsing and Docker Compose end-to-end analysis.
+20. Runtime product naming is configurable with `APP_NAME`, `VITE_APP_NAME`, and `VITE_APP_SUBTITLE`.
 
 ## Next Implementation Steps
 
 1. Add dashboard charts and model metrics once model evaluation data exists.
 2. Add live Zeek runner implementation using the existing `NetworkInput` contract.
-3. Add explicit auth and role-based access controls before exposing the app beyond trusted local/demo networks.
+3. Add a stricter structured LLM JSON prompt contract with protocol context lookup.
+4. Tune IsolationForest thresholds on CICIDS2017 or CTU-13.
+5. Add explicit auth and role-based access controls before exposing the app beyond trusted local/demo networks.
 
 ## Live Zeek Monitoring Accommodation
 

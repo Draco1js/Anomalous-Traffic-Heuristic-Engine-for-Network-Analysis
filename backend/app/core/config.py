@@ -3,6 +3,10 @@ from __future__ import annotations
 import os
 
 
+def app_name() -> str:
+    return os.getenv("APP_NAME", "CLOVE")
+
+
 def database_url() -> str | None:
     return os.getenv("DATABASE_URL")
 

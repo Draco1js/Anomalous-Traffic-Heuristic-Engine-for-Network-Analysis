@@ -8,13 +8,13 @@ from fastapi import FastAPI, File, HTTPException, Query, Request, Response, Uplo
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from backend.app.core.config import cors_origins, max_upload_bytes, queue_mode, trusted_hosts
+from backend.app.core.config import app_name, cors_origins, max_upload_bytes, queue_mode, trusted_hosts
 from backend.app.database.factory import create_store
 from backend.app.services.jobs import AnalysisJobService
 from backend.app.services.queue import RQAnalysisQueue
 
 
-app = FastAPI(title="Anomaly Detection Engine", version="0.1.0")
+app = FastAPI(title=app_name(), version="0.1.0")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=trusted_hosts())
 app.add_middleware(
     CORSMiddleware,

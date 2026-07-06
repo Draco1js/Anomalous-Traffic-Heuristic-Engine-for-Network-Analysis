@@ -1,0 +1,85 @@
+# AI Anomaly Detection Engine SRS And Timeline
+
+## Product Naming
+
+The runtime product name must be configurable instead of hard-coded.
+
+Default name: `CLOVE`
+
+Supported candidate names:
+
+1. `CLOVE`: Cyber Log Observation & Vector Engine
+2. `OMEN`: Operational Monitoring & Event Notifier
+3. `ATHENA`: Anomalous Traffic Heuristic Engine for Network Analysis
+
+Configuration:
+
+1. Backend API title uses `APP_NAME`, defaulting to `CLOVE`.
+2. Frontend UI uses `VITE_APP_NAME`, defaulting to `CLOVE`.
+3. Frontend subtitle uses `VITE_APP_SUBTITLE`, defaulting to `Network operations dashboard`.
+
+## Project Description
+
+The system captures network traffic or accepts manual PCAP captures, uses Zeek to convert packets into structured network logs, detects behavioral anomalies with machine learning, and uses an LLM to produce concise human-readable explanations for detected threats.
+
+## Architecture
+
+1. Ingestion Layer: Zeek converts PCAP traffic into structured logs such as `conn.log`, `dns.log`, `http.log`, and `weird.log`.
+2. ML Pipeline: Zeek records are converted into flow-level features and scored with unsupervised anomaly models, without relying on signature-based detection.
+3. LLM Explanation Layer: Anomaly features are passed through a structured explanation prompt with Gemini support and deterministic local fallback.
+4. Application Layer: FastAPI orchestrates uploads, analysis jobs, persistence, and alerts; React visualizes traffic summary, alert feed, job history, severity metrics, LLM text, and flow evidence.
+
+## Functional Requirements Status
+
+1. Network Parsing Layer
+   Status: Partial.
+   Complete: PCAP upload, Zeek JSON log extraction, Zeek parser, deterministic PCAP fixture, Docker E2E PCAP analysis.
+   Remaining: live interface monitoring and continuous Zeek log tailing.
+
+2. ML Layer
+   Status: Mostly complete for POC.
+   Complete: feature extraction, deterministic baseline, JSON rule artifact, IsolationForest training/inference artifact, dataset export, Colab retraining notebook.
+   Remaining: threshold tuning on CICIDS2017/CTU-13, evaluation metrics, optional autoencoder.
+
+3. LLM Layer
+   Status: Partial.
+   Complete: Gemini integration with local fallback explanations.
+   Remaining: stricter structured JSON prompt contract, protocol context lookup/RAG, latency benchmark.
+
+4. Dashboard Layer
+   Status: Partial.
+   Complete: PCAP upload, job history, alert feed, severity summary, alert detail, explanation text, flow evidence.
+   Remaining: charts, model evaluation metrics, live source filters, richer raw Zeek-log view.
+
+5. Security And Operations
+   Status: Partial.
+   Complete: upload size limit, filename sanitization, defensive headers, trusted hosts, CORS config, Postgres pooling, Alembic migrations, Redis/RQ worker.
+   Remaining: auth/RBAC before non-local deployment, rate limiting, production secret management.
+
+## Five Week Execution Plan
+
+| Week | Member A: Data & AI Engineer | Member B: Full-Stack & Security Engineer | Milestone |
+| --- | --- | --- | --- |
+| 1 | Acquire CICIDS2017/CTU-13 PCAPs, identify `conn.log` features, create mock/generated data. | Configure Zeek locally/Docker, export Zeek JSON logs, scaffold FastAPI services. | Zeek outputs JSON from sample PCAP; dev repo structure locked. |
+| 2 | Build preprocessing, train IsolationForest/autoencoder candidate, save artifact and inference class. | Create SQLite/Postgres schema, alert/job APIs, background worker. | Reproducible anomaly scores and persisted alerts through API. |
+| 3 | Implement Gemini/local LLM explanation layer, structured prompt contract, protocol context lookup. | Build React dashboard, alert list, severity indicators, metrics charts, React Query API state. | Explanations and dashboard render dummy and real anomalies. |
+| 4 | Connect ML output to LLM prompt trigger and optimize prompt payloads. | Wire Zeek output to backend parser, worker pipeline, alert detail view. | PCAP upload generates Zeek logs, ML alert, LLM explanation, DB row, and UI update. |
+| 5 | Tune thresholds, benchmark LLM latency, add inference/preprocessing tests. | Docker Compose packaging, UI polish, edge cases, deployment docs. | Dockerized POC with reproducible demo script and handover docs. |
+
+## Current Alignment
+
+Completed from the target plan:
+
+1. Week 1 core setup: Zeek PCAP path, JSON log parsing, service-oriented backend structure.
+2. Week 2 core engine: SQLite/Postgres stores, migrations, API endpoints, Redis/RQ worker, IsolationForest artifact path.
+3. Week 3 partial UI/LLM: React dashboard and Gemini/fallback explanation support exist.
+4. Week 4 PCAP E2E: Docker Compose E2E test confirms real PCAP upload, Zeek extraction, worker execution, and completed job.
+5. Week 5 partial packaging: Docker Compose, docs, tests, and security headers exist.
+
+Highest priority remaining work:
+
+1. Live Zeek monitoring input.
+2. Dashboard charts and model evaluation panels.
+3. LLM structured JSON contract plus protocol context lookup.
+4. Threshold tuning on standard datasets.
+5. Auth/RBAC and rate limiting for any non-local deployment.

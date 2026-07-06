@@ -2,6 +2,11 @@ FROM node:22-alpine AS build
 
 WORKDIR /app
 
+ARG VITE_APP_NAME=CLOVE
+ARG VITE_APP_SUBTITLE="Network operations dashboard"
+ENV VITE_APP_NAME=${VITE_APP_NAME}
+ENV VITE_APP_SUBTITLE=${VITE_APP_SUBTITLE}
+
 RUN corepack enable && corepack prepare pnpm@11.9.0 --activate
 
 COPY package.json pnpm-lock.yaml ./
