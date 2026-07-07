@@ -67,6 +67,18 @@ def test_sqlalchemy_store_matches_job_and_alert_contract(tmp_path: Path) -> None
     assert store.get_alert(alerts[0]["id"])["flow"]["destination_ip"] == "203.0.113.10"
 
 
+def test_sqlalchemy_store_creates_live_job(tmp_path: Path) -> None:
+    store = SQLAlchemyStore(f"sqlite:///{tmp_path / 'store.sqlite3'}")
+
+    job = store.create_live_job("en0", 5)
+
+    assert job["pcap_id"] is None
+    assert job["input_kind"] == "live_zeek"
+    assert job["input_location"] == "en0"
+    assert job["display_name"] == "live:en0"
+    assert job["input_metadata"] == {"interface": "en0", "duration_seconds": 5}
+
+
 def test_sqlalchemy_store_lists_jobs_with_limit_and_summary(tmp_path: Path) -> None:
     store = SQLAlchemyStore(f"sqlite:///{tmp_path / 'store.sqlite3'}")
     pcap = store.create_pcap("traffic.pcap", tmp_path / "traffic.pcap")

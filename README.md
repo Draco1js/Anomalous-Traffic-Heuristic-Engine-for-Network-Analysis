@@ -44,6 +44,7 @@ GET  /health
 POST /pcaps/upload
 GET  /pcaps
 GET  /pcaps/{pcap_id}
+POST /analysis/live/start
 POST /analysis/{pcap_id}/start
 GET  /analysis/jobs
 GET  /analysis/jobs/{job_id}
@@ -110,6 +111,14 @@ docker compose up --build
 ```
 
 The dashboard is served on `http://localhost:5173`, and the backend API is available on `http://localhost:8000`.
+
+Bounded live captures can be started through the dashboard or API:
+
+```bash
+curl -X POST http://localhost:8000/analysis/live/start \
+  -H "Content-Type: application/json" \
+  -d '{"interface":"en0","duration_seconds":60}'
+```
 
 Run the Docker demo E2E test against the Compose stack with:
 

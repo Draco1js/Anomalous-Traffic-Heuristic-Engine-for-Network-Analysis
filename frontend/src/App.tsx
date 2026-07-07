@@ -14,7 +14,7 @@ import {
   UploadCloud,
   XCircle,
 } from "lucide-react";
-import { getAlert, getMetricsSummary, listAlerts, listJobs, listPcaps, startAnalysis, uploadPcap } from "./api/client";
+import { getAlert, getMetricsSummary, listAlerts, listJobs, listPcaps, startAnalysis, startLiveAnalysis, uploadPcap } from "./api/client";
 import { APP_NAME, APP_SUBTITLE } from "./config";
 import type { AlertRecord, AnalysisJob, JobStatus, MetricsSummary, Severity } from "./types";
 import "./style.css";
@@ -34,6 +34,8 @@ function Dashboard() {
   const [selectedPcapId, setSelectedPcapId] = useState<string | null>(null);
   const [selectedAlertId, setSelectedAlertId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [liveInterface, setLiveInterface] = useState("en0");
+  const [liveDuration, setLiveDuration] = useState(60);
 
   useEffect(() => {
     document.title = APP_NAME;
@@ -80,6 +82,17 @@ function Dashboard() {
       void queryClient.invalidateQueries({ queryKey: ["alerts"] });
     },
     onError: (error) => setNotice(error instanceof Error ? error.message : "Analysis failed to start"),
+  });
+
+  const liveMutation = useMutation({
+    mutationFn: startLiveAnalysis,
+    onSuccess: (job) => {
+      setNotice(`Live capture job ${job.status}`);
+      void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      void queryClient.invalidateQueries({ queryKey: ["metrics"] });
+      void queryClient.invalidateQueries({ queryKey: ["alerts"] });
+    },
+    onError: (error) => setNotice(error instanceof Error ? error.message : "Live capture failed to start"),
   });
 
   const summary = useMemo(() => buildSummary(metricsQuery.data, pcaps.length, alerts.length, jobs), [metricsQuery.data, pcaps.length, alerts.length, jobs]);
@@ -160,6 +173,34 @@ function Dashboard() {
               >
                 {startMutation.isPending ? <Loader2 className="spin" size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
                 Analyze
+              </button>
+            </div>
+          </section>
+
+          <section className="panel live-panel">
+            <PanelHeader title="Live Zeek Capture" />
+            <div className="live-controls">
+              <label>
+                <span>Interface</span>
+                <input value={liveInterface} maxLength={64} onChange={(event) => setLiveInterface(event.target.value)} />
+              </label>
+              <label>
+                <span>Seconds</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={3600}
+                  value={liveDuration}
+                  onChange={(event) => setLiveDuration(clampDuration(event.target.value))}
+                />
+              </label>
+              <button
+                type="button"
+                disabled={liveMutation.isPending || !liveInterface.trim()}
+                onClick={() => liveMutation.mutate({ interface: liveInterface.trim(), duration_seconds: liveDuration })}
+              >
+                {liveMutation.isPending ? <Loader2 className="spin" size={18} aria-hidden="true" /> : <Activity size={18} aria-hidden="true" />}
+                Capture
               </button>
             </div>
           </section>
@@ -346,11 +387,13 @@ function ChartBar({ label, value, max, tone }: { label: string; value: number; m
 
 function JobItem({ job }: { job: AnalysisJob }) {
   const errorSummary = job.error ? summarizeJobError(job.error) : null;
+  const title = job.display_name || (job.input_kind === "live_zeek" ? `live:${job.input_location}` : "PCAP analysis");
   return (
     <div className="job-item">
       <StatusIcon status={job.status} />
       <div>
         <strong>{job.status}</strong>
+        <span>{title}</span>
         <small>{job.total_flows} flows / {job.total_records} records</small>
         {errorSummary ? <em title={job.error ?? undefined}>{errorSummary}</em> : null}
       </div>
@@ -477,6 +520,12 @@ function formatDate(value: string) {
     hour: "2-digit",
     minute: "2-digit",
   }).format(date);
+}
+
+function clampDuration(value: string) {
+  const parsed = Number.parseInt(value, 10);
+  if (Number.isNaN(parsed)) return 1;
+  return Math.min(3600, Math.max(1, parsed));
 }
 
 export function App() {

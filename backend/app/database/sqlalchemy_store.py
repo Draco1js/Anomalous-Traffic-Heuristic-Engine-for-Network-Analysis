@@ -31,7 +31,11 @@ class AnalysisJobRow(Base):
     __tablename__ = "analysis_jobs"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    pcap_id: Mapped[str] = mapped_column(String(36), ForeignKey("pcaps.id"), nullable=False)
+    pcap_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("pcaps.id"), nullable=True)
+    input_kind: Mapped[str] = mapped_column(String(32), default="pcap", nullable=False)
+    input_location: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    display_name: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    input_metadata_json: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     error: Mapped[str | None] = mapped_column(Text)
     total_records: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -90,7 +94,32 @@ class SQLAlchemyStore:
         return _pcap_dict(row)
 
     def create_job(self, pcap_id: str) -> dict[str, Any]:
-        job = AnalysisJobRow(id=str(uuid4()), pcap_id=pcap_id, status="queued")
+        pcap = self.get_pcap(pcap_id)
+        job = AnalysisJobRow(
+            id=str(uuid4()),
+            pcap_id=pcap_id,
+            input_kind="pcap",
+            input_location=pcap["path"],
+            display_name=pcap["filename"],
+            input_metadata_json=_json({}),
+            status="queued",
+        )
+        with self.session_factory() as session:
+            session.add(job)
+            session.commit()
+        return self.get_job(job.id)
+
+    def create_live_job(self, interface: str, duration_seconds: int) -> dict[str, Any]:
+        metadata = {"interface": interface, "duration_seconds": duration_seconds}
+        job = AnalysisJobRow(
+            id=str(uuid4()),
+            pcap_id=None,
+            input_kind="live_zeek",
+            input_location=interface,
+            display_name=f"live:{interface}",
+            input_metadata_json=_json(metadata),
+            status="queued",
+        )
         with self.session_factory() as session:
             session.add(job)
             session.commit()
@@ -211,6 +240,10 @@ def _job_dict(row: AnalysisJobRow) -> dict[str, Any]:
     return {
         "id": row.id,
         "pcap_id": row.pcap_id,
+        "input_kind": row.input_kind,
+        "input_location": row.input_location,
+        "display_name": row.display_name,
+        "input_metadata": json.loads(row.input_metadata_json) if row.input_metadata_json else {},
         "status": row.status,
         "error": row.error,
         "total_records": row.total_records,

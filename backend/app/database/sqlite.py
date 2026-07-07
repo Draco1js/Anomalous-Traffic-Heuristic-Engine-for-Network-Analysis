@@ -34,7 +34,11 @@ class SQLiteStore:
 
                 CREATE TABLE IF NOT EXISTS analysis_jobs (
                     id TEXT PRIMARY KEY,
-                    pcap_id TEXT NOT NULL,
+                    pcap_id TEXT,
+                    input_kind TEXT NOT NULL DEFAULT 'pcap',
+                    input_location TEXT NOT NULL DEFAULT '',
+                    display_name TEXT NOT NULL DEFAULT '',
+                    input_metadata_json TEXT,
                     status TEXT NOT NULL,
                     error TEXT,
                     total_records INTEGER NOT NULL DEFAULT 0,
@@ -58,6 +62,7 @@ class SQLiteStore:
                 );
                 """
             )
+            _ensure_job_schema(connection)
 
     def create_pcap(self, filename: str, path: Path) -> dict[str, Any]:
         pcap_id = str(uuid4())
@@ -84,11 +89,30 @@ class SQLiteStore:
         return dict(row)
 
     def create_job(self, pcap_id: str) -> dict[str, Any]:
+        pcap = self.get_pcap(pcap_id)
         job_id = str(uuid4())
         with self._connect() as connection:
             connection.execute(
-                "INSERT INTO analysis_jobs (id, pcap_id, status) VALUES (?, ?, ?)",
-                (job_id, pcap_id, "queued"),
+                """
+                INSERT INTO analysis_jobs
+                (id, pcap_id, input_kind, input_location, display_name, input_metadata_json, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (job_id, pcap_id, "pcap", pcap["path"], pcap["filename"], _json({}), "queued"),
+            )
+        return self.get_job(job_id)
+
+    def create_live_job(self, interface: str, duration_seconds: int) -> dict[str, Any]:
+        job_id = str(uuid4())
+        metadata = {"interface": interface, "duration_seconds": duration_seconds}
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO analysis_jobs
+                (id, pcap_id, input_kind, input_location, display_name, input_metadata_json, status)
+                VALUES (?, NULL, ?, ?, ?, ?, ?)
+                """,
+                (job_id, "live_zeek", interface, f"live:{interface}", _json(metadata), "queued"),
             )
         return self.get_job(job_id)
 
@@ -134,7 +158,7 @@ class SQLiteStore:
             row = connection.execute("SELECT * FROM analysis_jobs WHERE id = ?", (job_id,)).fetchone()
         if row is None:
             raise KeyError(f"Job not found: {job_id}")
-        return dict(row)
+        return _decode_job(dict(row))
 
     def list_jobs(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
         with self._connect() as connection:
@@ -142,7 +166,7 @@ class SQLiteStore:
                 "SELECT * FROM analysis_jobs ORDER BY created_at DESC LIMIT ? OFFSET ?",
                 (limit, offset),
             ).fetchall()
-        return [dict(row) for row in rows]
+        return [_decode_job(dict(row)) for row in rows]
 
     def list_alerts(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
         with self._connect() as connection:
@@ -195,6 +219,73 @@ class SQLiteStore:
 
 def _json(value: dict[str, Any]) -> str:
     return json.dumps(value, sort_keys=True)
+
+
+def _ensure_job_schema(connection: sqlite3.Connection) -> None:
+    columns = {row["name"]: row for row in connection.execute("PRAGMA table_info(analysis_jobs)").fetchall()}
+    pcap_column = columns.get("pcap_id")
+    if pcap_column is not None and pcap_column["notnull"] == 1:
+        _rebuild_jobs_with_nullable_pcap(connection)
+        columns = {row["name"]: row for row in connection.execute("PRAGMA table_info(analysis_jobs)").fetchall()}
+    additions = {
+        "input_kind": "TEXT NOT NULL DEFAULT 'pcap'",
+        "input_location": "TEXT NOT NULL DEFAULT ''",
+        "display_name": "TEXT NOT NULL DEFAULT ''",
+        "input_metadata_json": "TEXT",
+    }
+    for name, definition in additions.items():
+        if name not in columns:
+            connection.execute(f"ALTER TABLE analysis_jobs ADD COLUMN {name} {definition}")
+    connection.execute(
+        """
+        UPDATE analysis_jobs
+        SET input_kind = 'pcap',
+            input_location = COALESCE(NULLIF(input_location, ''), pcap_id),
+            display_name = COALESCE(NULLIF(display_name, ''), pcap_id),
+            input_metadata_json = COALESCE(input_metadata_json, '{}')
+        WHERE input_kind IS NULL OR input_kind = ''
+        """
+    )
+
+
+def _rebuild_jobs_with_nullable_pcap(connection: sqlite3.Connection) -> None:
+    connection.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS analysis_jobs_new (
+            id TEXT PRIMARY KEY,
+            pcap_id TEXT,
+            input_kind TEXT NOT NULL DEFAULT 'pcap',
+            input_location TEXT NOT NULL DEFAULT '',
+            display_name TEXT NOT NULL DEFAULT '',
+            input_metadata_json TEXT,
+            status TEXT NOT NULL,
+            error TEXT,
+            total_records INTEGER NOT NULL DEFAULT 0,
+            total_flows INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (pcap_id) REFERENCES pcaps(id)
+        );
+
+        INSERT INTO analysis_jobs_new
+        (id, pcap_id, input_kind, input_location, display_name, input_metadata_json, status, error,
+         total_records, total_flows, created_at, updated_at)
+        SELECT id, pcap_id, 'pcap', pcap_id, pcap_id, '{}', status, error,
+               total_records, total_flows, created_at, updated_at
+        FROM analysis_jobs;
+
+        DROP TABLE analysis_jobs;
+        ALTER TABLE analysis_jobs_new RENAME TO analysis_jobs;
+        """
+    )
+
+
+def _decode_job(row: dict[str, Any]) -> dict[str, Any]:
+    metadata = row.pop("input_metadata_json", None)
+    row["input_metadata"] = json.loads(metadata) if metadata else {}
+    if "input_kind" not in row or not row["input_kind"]:
+        row["input_kind"] = "pcap"
+    return row
 
 
 def _decode_alert(row: dict[str, Any]) -> dict[str, Any]:

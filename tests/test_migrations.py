@@ -26,11 +26,17 @@ def test_alembic_initial_migration_creates_expected_tables_and_indexes(tmp_path:
         "ix_anomaly_alerts_job_id",
         "ix_anomaly_alerts_severity",
     }
+    assert _column_names(inspector, "analysis_jobs") >= {
+        "input_kind",
+        "input_location",
+        "display_name",
+        "input_metadata_json",
+    }
 
     with engine.connect() as connection:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
 
-    assert version == "0001_initial_schema"
+    assert version == "0002_live_input_jobs"
 
 
 def test_sqlalchemy_store_uses_migrations_for_schema_bootstrap(tmp_path: Path) -> None:
@@ -54,12 +60,17 @@ def test_alembic_initial_migration_versions_legacy_metadata_schema(tmp_path: Pat
     inspector = inspect(engine)
     assert "alembic_version" in inspector.get_table_names()
     assert "ix_analysis_jobs_status" in _index_names(inspector, "analysis_jobs")
+    assert _column_names(inspector, "analysis_jobs") >= {"input_kind", "input_location", "display_name"}
 
     with engine.connect() as connection:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
 
-    assert version == "0001_initial_schema"
+    assert version == "0002_live_input_jobs"
 
 
 def _index_names(inspector, table_name: str) -> set[str]:
     return {index["name"] for index in inspector.get_indexes(table_name)}
+
+
+def _column_names(inspector, table_name: str) -> set[str]:
+    return {column["name"] for column in inspector.get_columns(table_name)}

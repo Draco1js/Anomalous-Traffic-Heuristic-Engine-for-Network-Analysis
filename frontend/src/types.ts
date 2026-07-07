@@ -10,7 +10,11 @@ export interface PcapRecord {
 
 export interface AnalysisJob {
   id: string;
-  pcap_id: string;
+  pcap_id: string | null;
+  input_kind?: "pcap" | "live_zeek";
+  input_location?: string;
+  display_name?: string;
+  input_metadata?: Record<string, unknown>;
   status: JobStatus;
   error: string | null;
   total_records: number;
@@ -18,6 +22,11 @@ export interface AnalysisJob {
   created_at: string;
   updated_at: string;
   queue_job_id?: string;
+}
+
+export interface LiveAnalysisRequest {
+  interface: string;
+  duration_seconds: number;
 }
 
 export interface MetricsSummary {

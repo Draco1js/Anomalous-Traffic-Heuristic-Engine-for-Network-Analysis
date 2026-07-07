@@ -107,6 +107,22 @@ describe("App", () => {
         if (url === "/metrics/summary") return jsonResponse(metrics);
         if (url === "/alerts/alert-1") return jsonResponse(alerts[0]);
         if (url === "/pcaps/upload") return jsonResponse(pcaps[0]);
+        if (url === "/analysis/live/start") {
+          return jsonResponse({
+            id: "job-live",
+            pcap_id: null,
+            input_kind: "live_zeek",
+            input_location: "en0",
+            display_name: "live:en0",
+            input_metadata: { interface: "en0", duration_seconds: 5 },
+            status: "queued",
+            error: null,
+            total_records: 0,
+            total_flows: 0,
+            created_at: "2026-07-07T00:00:00Z",
+            updated_at: "2026-07-07T00:00:00Z",
+          });
+        }
         if (url === "/analysis/pcap-1/start") {
           return jsonResponse({
             id: "job-1",
@@ -160,6 +176,24 @@ describe("App", () => {
     fireEvent.change(input, { target: { files: [file] } });
 
     expect(await screen.findByText("Only .pcap and .pcapng files are supported")).toBeInTheDocument();
+  });
+
+  test("starts a bounded live capture job", async () => {
+    const fetchMock = vi.mocked(fetch);
+    render(<App />);
+
+    fireEvent.change(await screen.findByDisplayValue("en0"), { target: { value: "en0" } });
+    fireEvent.change(screen.getByDisplayValue("60"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: /capture/i }));
+
+    expect(await screen.findByText("Live capture job queued")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/analysis/live/start",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ interface: "en0", duration_seconds: 5 }),
+      }),
+    );
   });
 });
 

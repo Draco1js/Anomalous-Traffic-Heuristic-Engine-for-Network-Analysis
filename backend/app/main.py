@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend.app.core.config import app_name, cors_origins, max_upload_bytes, queue_mode, trusted_hosts
@@ -27,6 +28,11 @@ UPLOAD_DIR = Path("data/uploads")
 STORE = create_store()
 ALLOWED_PCAP_SUFFIXES = {".pcap", ".pcapng"}
 SAFE_FILENAME_PATTERN = re.compile(r"[^A-Za-z0-9_.-]+")
+
+
+class LiveAnalysisRequest(BaseModel):
+    interface: str = Field(min_length=1, max_length=64)
+    duration_seconds: int = Field(default=60, ge=1, le=3600)
 
 
 @app.middleware("http")
@@ -101,6 +107,14 @@ def get_pcap(pcap_id: str) -> dict:
         return get_store().get_pcap(pcap_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/analysis/live/start")
+def start_live_analysis(payload: LiveAnalysisRequest) -> dict:
+    try:
+        return get_job_service().start_live_analysis(payload.interface, duration_seconds=payload.duration_seconds)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/analysis/{pcap_id}/start")

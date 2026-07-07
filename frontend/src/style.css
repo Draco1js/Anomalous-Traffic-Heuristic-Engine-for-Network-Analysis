@@ -257,6 +257,40 @@ button,
   min-width: 0;
 }
 
+.live-panel {
+  min-width: 0;
+}
+
+.live-controls {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) 110px auto;
+  gap: 12px;
+  padding: 16px;
+}
+
+.live-controls label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.live-controls label span,
+.job-item span {
+  color: #657282;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.live-controls input {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid #cbd5df;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #18212b;
+}
+
 .upload-copy {
   min-width: 0;
   width: 100%;
@@ -576,6 +610,10 @@ dd {
   .actions {
     width: 100%;
     flex-wrap: wrap;
+  }
+
+  .live-controls {
+    grid-template-columns: 1fr;
   }
 
   .actions button {

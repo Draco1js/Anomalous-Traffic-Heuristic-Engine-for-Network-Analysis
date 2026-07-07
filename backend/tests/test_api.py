@@ -154,6 +154,42 @@ def test_upload_list_start_job_and_list_alerts(tmp_path) -> None:
     del app.state.job_service
 
 
+def test_start_live_analysis_endpoint_uses_live_job_service(tmp_path) -> None:
+    store = SQLiteStore(tmp_path / "api.sqlite3")
+
+    class FakeJobService:
+        def start_live_analysis(self, interface: str, duration_seconds: int = 60):
+            assert interface == "en0"
+            assert duration_seconds == 5
+            return {
+                "id": "job-live",
+                "pcap_id": None,
+                "input_kind": "live_zeek",
+                "input_location": "en0",
+                "display_name": "live:en0",
+                "input_metadata": {"interface": "en0", "duration_seconds": 5},
+                "status": "queued",
+                "error": None,
+                "total_records": 0,
+                "total_flows": 0,
+                "created_at": "2026-07-07T00:00:00Z",
+                "updated_at": "2026-07-07T00:00:00Z",
+            }
+
+    app.state.store = store
+    app.state.job_service = FakeJobService()
+    client = TestClient(app)
+
+    response = client.post("/analysis/live/start", json={"interface": "en0", "duration_seconds": 5})
+
+    assert response.status_code == 200
+    assert response.json()["input_kind"] == "live_zeek"
+    assert response.json()["input_metadata"]["duration_seconds"] == 5
+
+    del app.state.store
+    del app.state.job_service
+
+
 def test_list_endpoints_reject_excessive_limits(tmp_path) -> None:
     store = SQLiteStore(tmp_path / "api.sqlite3")
     app.state.store = store

@@ -63,6 +63,18 @@ def test_sqlite_store_persists_pcap_job_and_alert(tmp_path: Path) -> None:
     assert alerts[0]["explanation"]["used_fallback"] is True
 
 
+def test_sqlite_store_creates_live_job(tmp_path: Path) -> None:
+    store = SQLiteStore(tmp_path / "test.sqlite3")
+
+    job = store.create_live_job("en0", 5)
+
+    assert job["pcap_id"] is None
+    assert job["input_kind"] == "live_zeek"
+    assert job["input_location"] == "en0"
+    assert job["display_name"] == "live:en0"
+    assert job["input_metadata"] == {"interface": "en0", "duration_seconds": 5}
+
+
 def test_sqlite_store_lists_jobs_with_limit_and_summary(tmp_path: Path) -> None:
     store = SQLiteStore(tmp_path / "test.sqlite3")
     pcap = store.create_pcap("traffic.pcap", tmp_path / "traffic.pcap")

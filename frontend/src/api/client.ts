@@ -1,4 +1,4 @@
-import type { AlertRecord, AnalysisJob, MetricsSummary, PcapRecord } from "../types";
+import type { AlertRecord, AnalysisJob, LiveAnalysisRequest, MetricsSummary, PcapRecord } from "../types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -33,6 +33,14 @@ export function uploadPcap(file: File): Promise<PcapRecord> {
 export function startAnalysis(pcapId: string): Promise<AnalysisJob> {
   return request<AnalysisJob>(`/analysis/${pcapId}/start`, {
     method: "POST",
+  });
+}
+
+export function startLiveAnalysis(payload: LiveAnalysisRequest): Promise<AnalysisJob> {
+  return request<AnalysisJob>("/analysis/live/start", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
   });
 }
 

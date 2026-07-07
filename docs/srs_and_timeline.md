@@ -33,8 +33,8 @@ The system captures network traffic or accepts manual PCAP captures, uses Zeek t
 
 1. Network Parsing Layer
    Status: Partial.
-   Complete: PCAP upload, Zeek JSON log extraction, Zeek parser, deterministic PCAP fixture, Docker E2E PCAP analysis, bounded `live_zeek` interface capture runner.
-   Remaining: continuous Zeek log tailing, live analysis job orchestration, and dashboard live-source controls.
+   Complete: PCAP upload, Zeek JSON log extraction, Zeek parser, deterministic PCAP fixture, Docker E2E PCAP analysis, bounded `live_zeek` interface capture runner, live analysis API/job path, dashboard live capture controls.
+   Remaining: continuous Zeek log tailing and live-source filters.
 
 2. ML Layer
    Status: Mostly complete for POC.
@@ -78,7 +78,7 @@ Completed from the target plan:
 
 Highest priority remaining work:
 
-1. Continuous live Zeek job orchestration and dashboard controls.
+1. Continuous live Zeek log tailing and dashboard source filters.
 2. Model evaluation panels.
 3. Threshold tuning on standard datasets.
 4. Auth/RBAC and rate limiting for any non-local deployment.

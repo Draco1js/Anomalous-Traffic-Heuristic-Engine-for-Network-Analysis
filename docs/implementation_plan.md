@@ -17,8 +17,8 @@ Deliver a browser-based network anomaly detection product, currently defaulting 
 9. FastAPI exposes `/health`, `/pcaps/upload`, `/pcaps`, `/pcaps/{pcap_id}`, `/analysis/{pcap_id}/start`, `/analysis/jobs/{job_id}`, `/alerts`, and `/alerts/{alert_id}`.
 10. `load_anomaly_model` loads a trained IsolationForest artifact, a JSON rule artifact, or deterministic fallback behavior.
 11. SQLAlchemy store support allows the same persistence contract to run against Postgres in Docker.
-12. Redis/RQ queue support lets the API enqueue analysis jobs and lets `backend.app.workers.run_worker` execute them.
-13. React dashboard supports PCAP upload, analysis start, recent job polling, alert listing, alert detail review, and compact operational charts.
+12. Redis/RQ queue support lets the API enqueue PCAP or bounded live analysis jobs and lets `backend.app.workers.run_worker` execute them.
+13. React dashboard supports PCAP upload, bounded live capture start, analysis start, recent job polling, alert listing, alert detail review, and compact operational charts.
 14. Upload handling enforces safe filenames, bounded file size, security headers, configurable CORS/trusted hosts, and Postgres pool settings.
 15. PCAP, job, and alert list APIs are paginated; dashboard job history is loaded from the server, and `/metrics/summary` provides aggregate counts.
 16. SQLAlchemy/Postgres schema management uses Alembic migrations with an initial indexed schema.
@@ -29,19 +29,19 @@ Deliver a browser-based network anomaly detection product, currently defaulting 
 
 ## Next Implementation Steps
 
-1. Add continuous live monitoring jobs and dashboard filters on top of the bounded live runner.
+1. Add true continuous live monitoring/tailing on top of the bounded live runner.
 2. Add model evaluation metrics once labeled or benchmark datasets exist.
 3. Tune IsolationForest thresholds on CICIDS2017 or CTU-13 host-window exports.
 4. Add explicit auth and role-based access controls before exposing the app beyond trusted local/demo networks.
 
 ## Live Zeek Monitoring Accommodation
 
-Live monitoring now has a bounded runner/source pair. Continuous monitoring still needs job orchestration:
+Live monitoring now has a bounded runner/source pair and durable live analysis jobs. Continuous tailing still needs orchestration:
 
 1. Keep `NetworkInput.kind == "live_zeek"` for interface-based monitoring.
 2. `ZeekRunner` can start Zeek against a validated interface for a bounded capture duration and parse generated JSON logs.
 3. Reuse `parse_zeek_json_log`, `build_flow_features`, `build_host_window_features`, anomaly scoring, alert generation, and explanations.
-4. Add job mode `continuous` for live analysis, separate from PCAP job mode `batch`.
+4. Add job mode `continuous` for never-ending live analysis, separate from bounded capture jobs.
 5. Store live alerts with source metadata `{ "interface": "eth0" }`.
 6. Add dashboard filters for `input_kind`.
 

@@ -4,11 +4,11 @@ from pathlib import Path
 from typing import Callable, Protocol
 
 from backend.app.schemas.network import AnalysisReport
-from backend.app.services.input_sources import PcapInputSource
+from backend.app.services.input_sources import LiveZeekInputSource, NetworkInputSource, PcapInputSource
 from backend.app.services.pipeline import analyze_input
 
 
-AnalyzeFunc = Callable[[PcapInputSource], AnalysisReport]
+AnalyzeFunc = Callable[[NetworkInputSource], AnalysisReport]
 
 
 class JobStore(Protocol):
@@ -16,6 +16,9 @@ class JobStore(Protocol):
         ...
 
     def create_job(self, pcap_id: str) -> dict:
+        ...
+
+    def create_live_job(self, interface: str, duration_seconds: int) -> dict:
         ...
 
     def get_job(self, job_id: str) -> dict:
@@ -56,14 +59,33 @@ class AnalysisJobService:
             return job
         return self.execute_job(job["id"])
 
+    def start_live_analysis(self, interface: str, duration_seconds: int = 60) -> dict:
+        # Validate before creating a durable job row.
+        LiveZeekInputSource(interface, duration_seconds=duration_seconds).describe()
+        job = self.store.create_live_job(interface, duration_seconds)
+        if self.queue is not None:
+            queue_job_id = self.queue.enqueue(job["id"])
+            job["queue_job_id"] = queue_job_id
+            return job
+        return self.execute_job(job["id"])
+
     def execute_job(self, job_id: str) -> dict:
         job = self.store.get_job(job_id)
-        pcap = self.store.get_pcap(job["pcap_id"])
         self.store.mark_job_running(job["id"])
 
         try:
-            report = self.analyze_func(PcapInputSource(Path(pcap["path"])))
+            report = self.analyze_func(self._source_for_job(job))
         except Exception as exc:
             return self.store.fail_job(job["id"], str(exc))
 
         return self.store.complete_job(job["id"], report)
+
+    def _source_for_job(self, job: dict) -> NetworkInputSource:
+        if job.get("input_kind") == "live_zeek":
+            metadata = job.get("input_metadata") or {}
+            return LiveZeekInputSource(
+                str(metadata.get("interface") or job["input_location"]),
+                duration_seconds=int(metadata.get("duration_seconds", 60)),
+            )
+        pcap = self.store.get_pcap(job["pcap_id"])
+        return PcapInputSource(Path(pcap["path"]))
