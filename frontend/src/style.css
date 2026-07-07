@@ -113,6 +113,85 @@ button,
   margin-top: 18px;
 }
 
+.insights-panel {
+  margin-top: 18px;
+}
+
+.insights-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+}
+
+.chart-block {
+  min-width: 0;
+  padding: 14px 16px 16px;
+}
+
+.chart-block + .chart-block {
+  border-left: 1px solid #e3e8ee;
+}
+
+.bar-list {
+  display: grid;
+  gap: 9px;
+}
+
+.chart-row {
+  display: grid;
+  grid-template-columns: minmax(72px, 0.34fr) minmax(90px, 1fr) 32px;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+}
+
+.chart-row span {
+  min-width: 0;
+  overflow: hidden;
+  color: #526171;
+  font-size: 12px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.chart-row strong {
+  justify-self: end;
+  color: #22313f;
+  font-size: 12px;
+}
+
+.bar-track {
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #edf1f5;
+}
+
+.bar-fill {
+  height: 100%;
+  min-width: 4px;
+  border-radius: inherit;
+  background: #176b87;
+}
+
+.bar-fill.low {
+  background: #2c7a46;
+}
+
+.bar-fill.medium {
+  background: #b7791f;
+}
+
+.bar-fill.high {
+  background: #c45b1d;
+}
+
+.bar-fill.critical {
+  background: #ad2f3b;
+}
+
 .metric-card {
   display: flex;
   align-items: center;
@@ -466,6 +545,15 @@ dd {
   .metrics-grid,
   .workspace {
     grid-template-columns: 1fr;
+  }
+
+  .insights-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .chart-block + .chart-block {
+    border-top: 1px solid #e3e8ee;
+    border-left: 0;
   }
 
   .secondary-column {

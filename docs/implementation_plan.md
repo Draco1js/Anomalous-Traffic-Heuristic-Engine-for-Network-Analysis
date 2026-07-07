@@ -18,7 +18,7 @@ Deliver a browser-based network anomaly detection product, currently defaulting 
 10. `load_anomaly_model` loads a trained IsolationForest artifact, a JSON rule artifact, or deterministic fallback behavior.
 11. SQLAlchemy store support allows the same persistence contract to run against Postgres in Docker.
 12. Redis/RQ queue support lets the API enqueue analysis jobs and lets `backend.app.workers.run_worker` execute them.
-13. React dashboard supports PCAP upload, analysis start, recent job polling, alert listing, and alert detail review.
+13. React dashboard supports PCAP upload, analysis start, recent job polling, alert listing, alert detail review, and compact operational charts.
 14. Upload handling enforces safe filenames, bounded file size, security headers, configurable CORS/trusted hosts, and Postgres pool settings.
 15. PCAP, job, and alert list APIs are paginated; dashboard job history is loaded from the server, and `/metrics/summary` provides aggregate counts.
 16. SQLAlchemy/Postgres schema management uses Alembic migrations with an initial indexed schema.
@@ -29,8 +29,8 @@ Deliver a browser-based network anomaly detection product, currently defaulting 
 
 ## Next Implementation Steps
 
-1. Add dashboard charts and model metrics once model evaluation data exists.
-2. Add continuous live monitoring jobs and dashboard filters on top of the bounded live runner.
+1. Add continuous live monitoring jobs and dashboard filters on top of the bounded live runner.
+2. Add model evaluation metrics once labeled or benchmark datasets exist.
 3. Tune IsolationForest thresholds on CICIDS2017 or CTU-13 host-window exports.
 4. Add explicit auth and role-based access controls before exposing the app beyond trusted local/demo networks.
 

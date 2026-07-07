@@ -48,8 +48,8 @@ The system captures network traffic or accepts manual PCAP captures, uses Zeek t
 
 4. Dashboard Layer
    Status: Partial.
-   Complete: PCAP upload, job history, alert feed, severity summary, alert detail, explanation text, flow evidence.
-   Remaining: charts, model evaluation metrics, live source filters, richer raw Zeek-log view.
+   Complete: PCAP upload, job history, alert feed, severity summary, operational charts, alert detail, explanation text, flow evidence.
+   Remaining: model evaluation metrics, live source filters, richer raw Zeek-log view.
 
 5. Security And Operations
    Status: Partial.
@@ -79,6 +79,6 @@ Completed from the target plan:
 Highest priority remaining work:
 
 1. Continuous live Zeek job orchestration and dashboard controls.
-2. Dashboard charts and model evaluation panels.
+2. Model evaluation panels.
 3. Threshold tuning on standard datasets.
 4. Auth/RBAC and rate limiting for any non-local deployment.

@@ -124,6 +124,15 @@ function Dashboard() {
         <Metric label="Active Jobs" value={summary.activeJobs} icon={<Clock3 size={20} />} />
       </section>
 
+      <section className="panel insights-panel" aria-label="Operational charts">
+        <PanelHeader title="Operations Overview" />
+        <div className="insights-grid">
+          <SeverityChart alerts={alerts} />
+          <JobHealthChart jobs={jobs} />
+          <ScoreChart alerts={alerts} />
+        </div>
+      </section>
+
       <section className="workspace">
         <div className="primary-column">
           <section className="panel upload-panel">
@@ -261,6 +270,80 @@ function PanelHeader({ title, action }: { title: string; action?: React.ReactNod
   );
 }
 
+function SeverityChart({ alerts }: { alerts: AlertRecord[] }) {
+  const counts = countBySeverity(alerts);
+  const rows: Array<[Severity, number]> = [
+    ["critical", counts.critical],
+    ["high", counts.high],
+    ["medium", counts.medium],
+    ["low", counts.low],
+  ];
+  const max = Math.max(1, ...rows.map(([, count]) => count));
+  return (
+    <div className="chart-block">
+      <h3>Severity Mix</h3>
+      <div className="bar-list">
+        {rows.map(([severity, count]) => (
+          <ChartBar key={severity} label={severity} value={count} max={max} tone={severity} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function JobHealthChart({ jobs }: { jobs: AnalysisJob[] }) {
+  const rows: Array<[JobStatus, number]> = [
+    ["completed", jobs.filter((job) => job.status === "completed").length],
+    ["failed", jobs.filter((job) => job.status === "failed").length],
+    ["running", jobs.filter((job) => job.status === "running").length],
+    ["queued", jobs.filter((job) => job.status === "queued").length],
+  ];
+  const max = Math.max(1, ...rows.map(([, count]) => count));
+  return (
+    <div className="chart-block">
+      <h3>Job Health</h3>
+      <div className="bar-list">
+        {rows.map(([status, count]) => (
+          <ChartBar key={status} label={status} value={count} max={max} tone={status === "failed" ? "critical" : "low"} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ScoreChart({ alerts }: { alerts: AlertRecord[] }) {
+  const rows = [
+    ["90-100", alerts.filter((alert) => alert.score >= 0.9).length],
+    ["75-89", alerts.filter((alert) => alert.score >= 0.75 && alert.score < 0.9).length],
+    ["50-74", alerts.filter((alert) => alert.score >= 0.5 && alert.score < 0.75).length],
+    ["0-49", alerts.filter((alert) => alert.score < 0.5).length],
+  ] as const;
+  const max = Math.max(1, ...rows.map(([, count]) => count));
+  return (
+    <div className="chart-block">
+      <h3>Score Bands</h3>
+      <div className="bar-list">
+        {rows.map(([label, count]) => (
+          <ChartBar key={label} label={label} value={count} max={max} tone={label === "90-100" ? "critical" : "medium"} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ChartBar({ label, value, max, tone }: { label: string; value: number; max: number; tone: Severity }) {
+  const width = `${Math.max(4, Math.round((value / max) * 100))}%`;
+  return (
+    <div className="chart-row">
+      <span>{label}</span>
+      <div className="bar-track" aria-hidden="true">
+        <div className={`bar-fill ${tone}`} style={{ width }} />
+      </div>
+      <strong>{value}</strong>
+    </div>
+  );
+}
+
 function JobItem({ job }: { job: AnalysisJob }) {
   const errorSummary = job.error ? summarizeJobError(job.error) : null;
   return (
@@ -363,6 +446,16 @@ function buildSummary(metrics: MetricsSummary | undefined, pcapCount: number, al
     critical: metrics?.critical_alerts ?? 0,
     activeJobs: metrics?.active_jobs ?? jobs.filter((job) => job.status === "queued" || job.status === "running").length,
   };
+}
+
+function countBySeverity(alerts: AlertRecord[]): Record<Severity, number> {
+  return alerts.reduce(
+    (counts, alert) => {
+      counts[alert.severity] += 1;
+      return counts;
+    },
+    { low: 0, medium: 0, high: 0, critical: 0 } satisfies Record<Severity, number>,
+  );
 }
 
 function summarizeJobError(error: string) {

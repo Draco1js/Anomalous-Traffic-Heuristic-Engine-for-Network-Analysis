@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "./App";
 
@@ -135,8 +135,9 @@ describe("App", () => {
     expect((await screen.findAllByText("traffic.pcap")).length).toBeGreaterThan(0);
     expect(await screen.findByText("10.0.0.5 -> 203.0.113.10")).toBeInTheDocument();
     expect(screen.getByText("Critical")).toBeInTheDocument();
-    expect(screen.getByText("completed")).toBeInTheDocument();
-    expect(screen.getByText("3 flows / 12 records")).toBeInTheDocument();
+    const jobList = screen.getByText("3 flows / 12 records").closest(".job-item");
+    expect(jobList).not.toBeNull();
+    expect(within(jobList as HTMLElement).getByText("completed")).toBeInTheDocument();
     expect(screen.getByText("Zeek could not parse this capture. Verify the PCAP is valid and rerun analysis.")).toBeInTheDocument();
     expect(screen.queryByText((content) => content.includes("/usr/local/zeek"))).not.toBeInTheDocument();
   });
