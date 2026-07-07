@@ -1,43 +1,54 @@
 from __future__ import annotations
 
+import json
 import math
 import warnings
 from pathlib import Path
 from typing import Any
 
 import joblib
+import numpy as np
 
-from backend.app.schemas.network import AnomalyResult, FlowFeature, Severity
+from backend.app.schemas.network import AnomalyResult, HostWindowFeature, Severity
+from ml.feature_engineering.selection import FeatureSelectionState
 
-FEATURE_NAMES = [
-    "duration",
-    "origin_bytes_log",
-    "response_bytes_log",
-    "missed_bytes_log",
-    "dns_query_count",
-    "http_event_count",
-    "weird_event_count",
-    "unique_destination_ports",
-    "unknown_service",
-    "unsuccessful_connection_state",
-]
+OBSERVATION_TYPE = "source_host_60s"
+DEFAULT_MANIFEST_NAME = "feature_manifest.json"
+
+
+class IsolationForestArtifactError(RuntimeError):
+    pass
 
 
 class IsolationForestAnomalyModel:
-    def __init__(self, artifact: dict[str, Any]) -> None:
+    observation_type = OBSERVATION_TYPE
+
+    def __init__(self, artifact: dict[str, Any], manifest: dict[str, Any]) -> None:
         if artifact.get("model_type") != "isolation_forest":
-            raise ValueError("Unsupported IsolationForest artifact")
+            raise IsolationForestArtifactError("Unsupported IsolationForest artifact model_type")
+        if artifact.get("observation_type") != manifest.get("observation_type"):
+            raise IsolationForestArtifactError("IsolationForest artifact and feature manifest observation_type differ")
+        if manifest.get("observation_type") != OBSERVATION_TYPE:
+            raise IsolationForestArtifactError("Unsupported IsolationForest observation_type")
         self.artifact = artifact
+        self.manifest = manifest
         self.model = artifact["model"]
-        self.feature_names = artifact.get("feature_names", FEATURE_NAMES)
         self.raw_threshold = float(artifact["raw_threshold"])
         self.score_min = float(artifact.get("score_min", self.raw_threshold))
         self.score_max = float(artifact.get("score_max", self.raw_threshold + 1.0))
         self.threshold = self._normalize(self.raw_threshold)
         self.feature_stats = artifact.get("feature_stats", {})
+        self.selector_state = FeatureSelectionState.from_dict(manifest["feature_selection"])
+        if list(manifest["selected_features"]) != self.selector_state.selected_features:
+            raise IsolationForestArtifactError("Feature manifest selected_features do not match selector state")
 
     @classmethod
-    def from_path(cls, path: Path) -> "IsolationForestAnomalyModel":
+    def from_path(cls, path: Path, manifest_path: Path | None = None) -> "IsolationForestAnomalyModel":
+        resolved_manifest_path = manifest_path or path.with_name(DEFAULT_MANIFEST_NAME)
+        if not path.exists():
+            raise IsolationForestArtifactError(f"Missing IsolationForest artifact: {path}")
+        if not resolved_manifest_path.exists():
+            raise IsolationForestArtifactError(f"Missing feature manifest for IsolationForest artifact: {resolved_manifest_path}")
         with warnings.catch_warnings():
             warnings.filterwarnings(
                 "ignore",
@@ -46,25 +57,44 @@ class IsolationForestAnomalyModel:
             )
             artifact = joblib.load(path)
         if not isinstance(artifact, dict):
-            raise ValueError("IsolationForest artifact must be a dictionary")
-        return cls(artifact)
+            raise IsolationForestArtifactError("IsolationForest artifact must be a dictionary")
+        with resolved_manifest_path.open("r", encoding="utf-8") as handle:
+            manifest = json.load(handle)
+        if not isinstance(manifest, dict):
+            raise IsolationForestArtifactError("Feature manifest must be a dictionary")
+        return cls(artifact, manifest)
 
-    def predict_one(self, feature: FlowFeature) -> AnomalyResult:
-        vector = [feature_vector(feature)]
-        raw_score = float(-self.model.score_samples(vector)[0])
-        score = self._normalize(raw_score)
-        is_anomaly = raw_score >= self.raw_threshold
-        return AnomalyResult(
-            flow_id=feature.flow_id,
-            score=round(score, 4),
-            threshold=round(self.threshold, 4),
-            is_anomaly=is_anomaly,
-            severity=_severity(score),
-            reasons=tuple(_reasons(feature, self.feature_stats, is_anomaly)),
-        )
+    @property
+    def selected_features(self) -> list[str]:
+        return self.selector_state.selected_features
 
-    def predict(self, features: list[FlowFeature]) -> list[AnomalyResult]:
-        return [self.predict_one(feature) for feature in features]
+    def predict_one(self, feature: HostWindowFeature) -> AnomalyResult:
+        return self.predict([feature])[0]
+
+    def predict(self, features: list[HostWindowFeature]) -> list[AnomalyResult]:
+        if not features:
+            return []
+        matrix, transformed_rows = _transform_runtime_features(features, self.selector_state)
+        raw_scores = [-float(score) for score in self.model.score_samples(matrix)]
+        results: list[AnomalyResult] = []
+        for feature, raw_score in zip(features, raw_scores, strict=True):
+            score = self._normalize(raw_score)
+            is_anomaly = raw_score >= self.raw_threshold
+            results.append(
+                AnomalyResult(
+                    flow_id=f"{feature.source_ip}:{feature.window_start:.0f}-{feature.window_end:.0f}",
+                    score=round(score, 4),
+                    threshold=round(self.threshold, 4),
+                    is_anomaly=is_anomaly,
+                    severity=_severity(score),
+                    reasons=tuple(_reasons(transformed_rows[len(results)], self.feature_stats, is_anomaly)),
+                    run_id=feature.run_id,
+                    window_start=feature.window_start,
+                    window_end=feature.window_end,
+                    source_ip=feature.source_ip,
+                )
+            )
+        return results
 
     def _normalize(self, raw_score: float) -> float:
         if self.score_max <= self.score_min:
@@ -72,41 +102,46 @@ class IsolationForestAnomalyModel:
         return max(0.0, min(1.0, (raw_score - self.score_min) / (self.score_max - self.score_min)))
 
 
-def feature_vector(feature: FlowFeature) -> list[float]:
-    return [
-        float(feature.duration),
-        math.log1p(max(feature.origin_bytes, 0.0)),
-        math.log1p(max(feature.response_bytes, 0.0)),
-        math.log1p(max(feature.missed_bytes, 0.0)),
-        float(feature.dns_query_count),
-        float(feature.http_event_count),
-        float(feature.weird_event_count),
-        float(feature.unique_destination_ports),
-        1.0 if feature.service == "unknown" else 0.0,
-        1.0 if feature.connection_state not in {"SF", "S1", "S2", "S3"} else 0.0,
-    ]
+def _transform_runtime_features(
+    features: list[HostWindowFeature],
+    state: FeatureSelectionState,
+) -> tuple[np.ndarray, list[dict[str, float]]]:
+    rows: list[list[float]] = []
+    row_maps: list[dict[str, float]] = []
+    for feature in features:
+        payload = feature.model_dump()
+        values: list[float] = []
+        value_map: dict[str, float] = {}
+        for name in state.selected_features:
+            value = _runtime_number(payload.get(name), state.fill_values.get(name, 0.0))
+            if name in state.log1p_features:
+                value = math.log1p(max(value, 0.0))
+            values.append(value)
+            value_map[name] = value
+        rows.append(values)
+        row_maps.append(value_map)
+    return np.asarray(rows, dtype=float), row_maps
 
 
-def _reasons(feature: FlowFeature, feature_stats: dict[str, Any], is_anomaly: bool) -> list[str]:
+def _runtime_number(value: Any, fill_value: float) -> float:
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return fill_value
+    return parsed if math.isfinite(parsed) else fill_value
+
+
+def _reasons(row: dict[str, float], feature_stats: dict[str, Any], is_anomaly: bool) -> list[str]:
     reasons: list[str] = []
-    vector = feature_vector(feature)
-    for name, value in zip(FEATURE_NAMES, vector, strict=True):
+    for name, value in row.items():
         high_watermark = feature_stats.get(name, {}).get("p95")
-        if high_watermark is not None and value > float(high_watermark):
-            reasons.append(f"{name} exceeded trained baseline")
-
-    if feature.service == "unknown":
-        reasons.append("unknown service")
-    if feature.connection_state not in {"SF", "S1", "S2", "S3"}:
-        reasons.append(f"unusual connection state {feature.connection_state}")
-    if feature.weird_event_count:
-        reasons.append(f"{feature.weird_event_count} Zeek weird event(s)")
-
+        if high_watermark is not None and float(value) > float(high_watermark):
+            reasons.append(f"{name} exceeded trained host-window baseline")
     if reasons:
         return reasons[:5]
     if is_anomaly:
-        return ["IsolationForest marked this flow outside the trained baseline"]
-    return ["flow stayed within trained IsolationForest baseline"]
+        return ["IsolationForest marked this source-host window outside the trained baseline"]
+    return ["source-host window stayed within trained IsolationForest baseline"]
 
 
 def _severity(score: float) -> Severity:

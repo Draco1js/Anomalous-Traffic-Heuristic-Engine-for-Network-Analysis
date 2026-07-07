@@ -5,19 +5,26 @@ from llm.explain import GeminiExplainer, fallback_explanation
 def _flow() -> FlowFeature:
     return FlowFeature(
         flow_id="C1",
+        timestamp=0.0,
         source_ip="10.0.0.5",
         destination_ip="203.0.113.10",
+        source_port=12345,
+        destination_port=443,
         protocol="tcp",
         service="unknown",
+        connection_state="REJ",
         duration=700.0,
         origin_bytes=2_000_000.0,
         response_bytes=10.0,
+        total_bytes=2_000_010.0,
+        outbound_inbound_ratio=200_000.0,
         missed_bytes=1.0,
+        origin_packets=10.0,
+        response_packets=1.0,
+        total_packets=11.0,
         dns_query_count=0,
         http_event_count=0,
         weird_event_count=2,
-        unique_destination_ports=1,
-        connection_state="REJ",
     )
 
 

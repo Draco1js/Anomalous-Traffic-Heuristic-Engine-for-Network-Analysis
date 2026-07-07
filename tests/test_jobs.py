@@ -14,19 +14,26 @@ def test_analysis_job_service_persists_completed_report(tmp_path: Path) -> None:
     def fake_analyze(source):
         flow = FlowFeature(
             flow_id="C1",
+            timestamp=0.0,
             source_ip="10.0.0.5",
             destination_ip="203.0.113.10",
+            source_port=12345,
+            destination_port=443,
             protocol="tcp",
             service="unknown",
+            connection_state="REJ",
             duration=800.0,
             origin_bytes=2_000_000.0,
             response_bytes=10.0,
+            total_bytes=2_000_010.0,
+            outbound_inbound_ratio=200_000.0,
             missed_bytes=5.0,
+            origin_packets=10.0,
+            response_packets=1.0,
+            total_packets=11.0,
             dns_query_count=0,
             http_event_count=0,
             weird_event_count=3,
-            unique_destination_ports=1,
-            connection_state="REJ",
         )
         anomaly = AnomalyResult(
             flow_id="C1",

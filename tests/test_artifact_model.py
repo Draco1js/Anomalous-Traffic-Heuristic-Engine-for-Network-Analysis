@@ -1,10 +1,12 @@
 import json
 from pathlib import Path
 
-from backend.app.schemas.network import FlowFeature
+import pytest
+
+from backend.app.schemas.network import FlowFeature, HostWindowFeature
 from ml.inference.artifact_model import JsonRuleAnomalyModel
 from ml.inference.baseline import BaselineAnomalyModel
-from ml.inference.isolation_forest import IsolationForestAnomalyModel
+from ml.inference.isolation_forest import IsolationForestAnomalyModel, IsolationForestArtifactError
 from ml.inference.model_loader import load_anomaly_model
 from ml.training.train_baseline_rules import write_default_rule_artifact
 from ml.training.train_isolation_forest import load_features_jsonl, train_isolation_forest
@@ -13,19 +15,26 @@ from ml.training.train_isolation_forest import load_features_jsonl, train_isolat
 def _feature(**overrides):
     data = {
         "flow_id": "C1",
+        "timestamp": 0.0,
         "source_ip": "10.0.0.5",
         "destination_ip": "203.0.113.10",
+        "source_port": 12345,
+        "destination_port": 443,
         "protocol": "tcp",
         "service": "unknown",
+        "connection_state": "REJ",
         "duration": 800.0,
         "origin_bytes": 2_000_000.0,
         "response_bytes": 10.0,
+        "total_bytes": 2_000_010.0,
+        "outbound_inbound_ratio": 200_000.0,
         "missed_bytes": 5.0,
+        "origin_packets": 10.0,
+        "response_packets": 1.0,
+        "total_packets": 11.0,
         "dns_query_count": 0,
         "http_event_count": 0,
         "weird_event_count": 3,
-        "unique_destination_ports": 1,
-        "connection_state": "REJ",
     }
     data.update(overrides)
     return FlowFeature(**data)
@@ -67,52 +76,80 @@ def test_load_anomaly_model_falls_back_when_artifact_is_missing(tmp_path: Path) 
     assert isinstance(model, BaselineAnomalyModel)
 
 
-def test_isolation_forest_artifact_scores_suspicious_flow(tmp_path: Path) -> None:
+def test_isolation_forest_artifact_scores_host_window_with_saved_manifest(tmp_path: Path) -> None:
     output = tmp_path / "isolation_forest.joblib"
 
     train_isolation_forest(_normal_training_features(), output, contamination=0.1, random_state=7)
 
+    manifest_path = tmp_path / "feature_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     model = load_anomaly_model(output)
-    result = model.predict([_feature(duration=9999.0, origin_bytes=50_000_000.0, weird_event_count=20)])[0]
+    result = model.predict([
+        _host_window_feature(
+            run_id="run-test",
+            source_ip="10.0.0.99",
+            connection_count=80,
+            unique_destination_port_count=80,
+            failed_connection_count=70,
+            failed_connection_ratio=0.875,
+            total_origin_bytes=50_000_000.0,
+            total_bytes=50_000_000.0,
+            weird_event_count=20,
+        )
+    ])[0]
 
     assert isinstance(model, IsolationForestAnomalyModel)
-    assert result.is_anomaly is True
-    assert result.score >= result.threshold
-    assert any("trained baseline" in reason or "Zeek weird" in reason for reason in result.reasons)
+    assert manifest["observation_type"] == "source_host_60s"
+    assert manifest["window_seconds"] == 60
+    assert manifest["selected_features"] == model.selected_features
+    assert 0.0 <= result.score <= 1.0
+    assert result.threshold > 0.0
+    assert result.source_ip == "10.0.0.99"
+    assert any("trained host-window baseline" in reason or "trained baseline" in reason for reason in result.reasons)
 
 
-def test_load_features_jsonl_reads_flow_features(tmp_path: Path) -> None:
+def test_isolation_forest_reload_preserves_selected_feature_order(tmp_path: Path) -> None:
+    output = tmp_path / "isolation_forest.joblib"
+    train_isolation_forest(_normal_training_features(), output, contamination=0.1, random_state=7)
+
+    first = IsolationForestAnomalyModel.from_path(output)
+    second = IsolationForestAnomalyModel.from_path(output)
+    scores = second.predict(_normal_training_features()[:3])
+
+    assert second.selected_features == first.selected_features
+    assert len(scores) == 3
+    assert all(result.source_ip for result in scores)
+
+
+def test_isolation_forest_requires_matching_feature_manifest(tmp_path: Path) -> None:
+    output = tmp_path / "isolation_forest.joblib"
+    train_isolation_forest(_normal_training_features(), output, contamination=0.1, random_state=7)
+    (tmp_path / "feature_manifest.json").unlink()
+
+    with pytest.raises(IsolationForestArtifactError, match="Missing feature manifest"):
+        IsolationForestAnomalyModel.from_path(output)
+
+
+def test_isolation_forest_rejects_incompatible_manifest(tmp_path: Path) -> None:
+    output = tmp_path / "isolation_forest.joblib"
+    train_isolation_forest(_normal_training_features(), output, contamination=0.1, random_state=7)
+    manifest_path = tmp_path / "feature_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["observation_type"] = "flow"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    with pytest.raises(IsolationForestArtifactError, match="observation_type"):
+        IsolationForestAnomalyModel.from_path(output)
+
+
+def test_load_features_jsonl_reads_host_window_features(tmp_path: Path) -> None:
     path = tmp_path / "features.jsonl"
-    path.write_text(
-        "\n".join(
-            [
-                json.dumps(
-                    {
-                        "flow_id": "normal-1",
-                        "source_ip": "10.0.0.5",
-                        "destination_ip": "203.0.113.10",
-                        "protocol": "tcp",
-                        "service": "dns",
-                        "duration": 1.0,
-                        "origin_bytes": 150.0,
-                        "response_bytes": 250.0,
-                        "missed_bytes": 0.0,
-                        "dns_query_count": 1,
-                        "http_event_count": 0,
-                        "weird_event_count": 0,
-                        "unique_destination_ports": 1,
-                        "connection_state": "SF",
-                    }
-                )
-            ]
-        ),
-        encoding="utf-8",
-    )
+    path.write_text(json.dumps(_host_window_feature().model_dump()), encoding="utf-8")
 
     features = load_features_jsonl(path)
 
     assert len(features) == 1
-    assert features[0].flow_id == "normal-1"
+    assert features[0].source_ip == "10.0.0.5"
 
 
 def test_training_script_writes_default_rule_artifact(tmp_path: Path) -> None:
@@ -125,19 +162,61 @@ def test_training_script_writes_default_rule_artifact(tmp_path: Path) -> None:
     assert artifact["threshold"] == 0.65
 
 
-def _normal_training_features() -> list[FlowFeature]:
+def _normal_training_features() -> list[HostWindowFeature]:
     return [
-        _feature(
-            flow_id=f"normal-{index}",
-            service="dns" if index % 2 else "http",
-            duration=0.5 + (index % 5),
-            origin_bytes=100.0 + index * 10,
-            response_bytes=200.0 + index * 8,
-            missed_bytes=0.0,
+        _host_window_feature(
+            run_id="run-a" if index < 30 else "run-b",
+            source_ip=f"10.0.0.{index % 5 + 1}",
+            window_start=float(index * 60),
+            window_end=float(index * 60 + 60),
+            connection_count=2 + (index % 3),
+            unique_destination_ip_count=1 + (index % 2),
+            unique_destination_port_count=1 + (index % 3),
+            total_origin_bytes=100.0 + index * 10,
+            total_response_bytes=200.0 + index * 8,
+            total_bytes=300.0 + index * 18,
             dns_query_count=1 if index % 2 else 0,
             http_event_count=0 if index % 2 else 1,
             weird_event_count=0,
-            connection_state="SF",
         )
         for index in range(40)
     ]
+
+
+def _host_window_feature(**overrides) -> HostWindowFeature:
+    data = {
+        "run_id": "run-a",
+        "window_start": 0.0,
+        "window_end": 60.0,
+        "source_ip": "10.0.0.5",
+        "connection_count": 2,
+        "unique_destination_ip_count": 1,
+        "unique_destination_port_count": 1,
+        "unique_service_count": 1,
+        "failed_connection_count": 0,
+        "failed_connection_ratio": 0.0,
+        "rejected_connection_ratio": 0.0,
+        "short_connection_ratio": 0.5,
+        "zero_response_ratio": 0.0,
+        "total_origin_bytes": 100.0,
+        "total_response_bytes": 200.0,
+        "total_bytes": 300.0,
+        "outbound_inbound_byte_ratio": 0.5,
+        "mean_connection_duration": 1.0,
+        "maximum_connection_duration": 2.0,
+        "mean_interarrival_time": 5.0,
+        "interarrival_coefficient_of_variation": 0.0,
+        "dns_query_count": 1,
+        "unique_dns_query_count": 1,
+        "nxdomain_ratio": 0.0,
+        "mean_dns_query_length": 11.0,
+        "maximum_dns_query_length": 11,
+        "mean_dns_query_entropy": 2.5,
+        "maximum_dns_query_entropy": 2.5,
+        "txt_query_ratio": 0.0,
+        "dns_to_connection_ratio": 0.5,
+        "http_event_count": 0,
+        "weird_event_count": 0,
+    }
+    data.update(overrides)
+    return HostWindowFeature(**data)

@@ -10,7 +10,7 @@ Deliver a browser-based network anomaly detection product, currently defaulting 
 2. `LiveZeekInputSource` reserves the future live monitoring contract.
 3. `ZeekRunner` runs Zeek for PCAP inputs when Zeek is installed.
 4. Zeek JSON logs are parsed into `ZeekRecord` objects.
-5. Feature engineering converts `conn`, `dns`, `http`, and `weird` records into `FlowFeature` objects.
+5. Feature engineering converts `conn`, `dns`, `http`, and `weird` records into `FlowFeature` evidence and `HostWindowFeature` behavioral observations.
 6. `BaselineAnomalyModel` provides deterministic scoring when trained artifacts are unavailable.
 7. `GeminiExplainer` uses Gemini when configured and falls back to local explanations otherwise.
 8. SQLite persists uploaded PCAPs, analysis jobs, and anomaly alerts for the local MVP.
@@ -22,8 +22,8 @@ Deliver a browser-based network anomaly detection product, currently defaulting 
 14. Upload handling enforces safe filenames, bounded file size, security headers, configurable CORS/trusted hosts, and Postgres pool settings.
 15. PCAP, job, and alert list APIs are paginated; dashboard job history is loaded from the server, and `/metrics/summary` provides aggregate counts.
 16. SQLAlchemy/Postgres schema management uses Alembic migrations with an initial indexed schema.
-17. IsolationForest training and inference are available behind the current anomaly model interface.
-18. Zeek JSON logs can be converted to FlowFeature JSONL for local or Colab retraining.
+17. IsolationForest training and inference are available behind the current anomaly model interface using source-host-window rows and a saved feature manifest.
+18. Zeek JSON logs can be converted to flow JSONL for evidence review or host-window CSV/JSONL for local and Colab retraining.
 19. A deterministic DNS-query PCAP fixture validates Zeek parsing and Docker Compose end-to-end analysis.
 20. Runtime product naming is configurable with `APP_NAME`, `VITE_APP_NAME`, and `VITE_APP_SUBTITLE`.
 
@@ -32,7 +32,7 @@ Deliver a browser-based network anomaly detection product, currently defaulting 
 1. Add dashboard charts and model metrics once model evaluation data exists.
 2. Add live Zeek runner implementation using the existing `NetworkInput` contract.
 3. Add a stricter structured LLM JSON prompt contract with protocol context lookup.
-4. Tune IsolationForest thresholds on CICIDS2017 or CTU-13.
+4. Tune IsolationForest thresholds on CICIDS2017 or CTU-13 host-window exports.
 5. Add explicit auth and role-based access controls before exposing the app beyond trusted local/demo networks.
 
 ## Live Zeek Monitoring Accommodation
@@ -41,7 +41,7 @@ Live monitoring should be added as a new runner/source pair:
 
 1. Keep `NetworkInput.kind == "live_zeek"` for interface-based monitoring.
 2. Implement a `LiveZeekRunner` that starts Zeek against an interface and tails JSON logs.
-3. Reuse `parse_zeek_json_log`, `build_flow_features`, anomaly scoring, alert generation, and explanations.
+3. Reuse `parse_zeek_json_log`, `build_flow_features`, `build_host_window_features`, anomaly scoring, alert generation, and explanations.
 4. Add job mode `continuous` for live analysis, separate from PCAP job mode `batch`.
 5. Store live alerts with source metadata `{ "interface": "eth0" }`.
 6. Add dashboard filters for `input_kind`.

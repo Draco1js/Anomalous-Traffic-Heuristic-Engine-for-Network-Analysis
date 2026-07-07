@@ -5,19 +5,26 @@ from ml.inference.baseline import BaselineAnomalyModel
 def _feature(**overrides):
     data = {
         "flow_id": "C1",
+        "timestamp": 0.0,
         "source_ip": "10.0.0.5",
         "destination_ip": "203.0.113.10",
+        "source_port": 12345,
+        "destination_port": 443,
         "protocol": "tcp",
         "service": "ssl",
+        "connection_state": "SF",
         "duration": 1.0,
         "origin_bytes": 100.0,
         "response_bytes": 100.0,
+        "total_bytes": 200.0,
+        "outbound_inbound_ratio": 1.0,
         "missed_bytes": 0.0,
+        "origin_packets": 2.0,
+        "response_packets": 2.0,
+        "total_packets": 4.0,
         "dns_query_count": 0,
         "http_event_count": 0,
         "weird_event_count": 0,
-        "unique_destination_ports": 1,
-        "connection_state": "SF",
     }
     data.update(overrides)
     return FlowFeature(**data)

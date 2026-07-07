@@ -31,19 +31,26 @@ export interface MetricsSummary {
 
 export interface FlowEvidence {
   flow_id: string;
+  timestamp: number;
   source_ip: string;
   destination_ip: string;
+  source_port: number;
+  destination_port: number;
   protocol: string;
   service: string;
+  connection_state: string;
   duration: number;
   origin_bytes: number;
   response_bytes: number;
+  total_bytes: number;
+  outbound_inbound_ratio: number;
   missed_bytes: number;
+  origin_packets: number;
+  response_packets: number;
+  total_packets: number;
   dns_query_count: number;
   http_event_count: number;
   weird_event_count: number;
-  unique_destination_ports: number;
-  connection_state: string;
 }
 
 export interface AlertRecord {

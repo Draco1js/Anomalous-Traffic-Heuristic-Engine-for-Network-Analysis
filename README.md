@@ -7,9 +7,9 @@ The first complete implementation targets repeatable PCAP analysis. The input la
 ## Current MVP
 
 - Parse Zeek JSON logs.
-- Convert Zeek records into flow-level features.
+- Convert Zeek records into flow-level evidence and source-host-window behavioral features.
 - Score flows with a deterministic baseline anomaly model.
-- Load a trained IsolationForest artifact or JSON rule artifact, with fallback behavior for missing artifacts.
+- Load a trained host-window IsolationForest artifact or JSON rule artifact, with fallback behavior for missing default artifacts.
 - Generate Gemini explanations when configured, with a local fallback.
 - Persist uploaded PCAPs, analysis jobs, and generated alerts in SQLite.
 - Support a Postgres-ready SQLAlchemy store and Redis/RQ analysis queue mode for Docker.
@@ -63,14 +63,34 @@ The app also upgrades the configured SQLAlchemy database to `head` on startup so
 
 ## Model Training
 
-The default model path still points at the deterministic JSON rules. To train a local IsolationForest artifact from exported `FlowFeature` JSONL rows:
+The default model path still points at the deterministic JSON rules. To train a local IsolationForest artifact, export `HostWindowFeature` rows and keep the generated feature manifest beside the model:
 
 ```bash
-python -m ml.datasets.export_features --logs-dir data/zeek_logs/run-1 --output data/features.jsonl
-python -m ml.training.train_isolation_forest --input data/features.jsonl --output ml/artifacts/isolation_forest.joblib
+python -m ml.datasets.export_features \
+  --logs-dir data/zeek_logs/run-1 \
+  --output data/features/host_windows.csv \
+  --feature-type host_window \
+  --format csv \
+  --window-seconds 60 \
+  --run-id run-1
+
+python -m ml.training.train_isolation_forest \
+  --input data/features/host_windows.csv \
+  --output ml/artifacts/isolation_forest.joblib \
+  --manifest-output ml/artifacts/feature_manifest.json \
+  --window-seconds 60
 ```
 
-Set `ANOMALY_MODEL_PATH=ml/artifacts/isolation_forest.joblib` to use the trained artifact. Missing or invalid artifacts fall back to the deterministic baseline.
+Set `ANOMALY_MODEL_PATH=ml/artifacts/isolation_forest.joblib` to use the trained artifact. Non-JSON model artifacts require a compatible `feature_manifest.json` beside the model; missing or incompatible manifests fail clearly instead of guessing feature order.
+
+Flow-level exports remain available for evidence review and debugging:
+
+```bash
+python -m ml.datasets.export_features \
+  --logs-dir data/zeek_logs/run-1 \
+  --output data/features/flow_features.jsonl \
+  --feature-type flow
+```
 
 For Colab retraining, open `notebooks/retrain_isolation_forest_colab.ipynb`.
 

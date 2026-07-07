@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from backend.app.schemas.network import AnomalyResult, HostWindowFeature
 from backend.app.services.input_sources import PcapInputSource
 from backend.app.services.pipeline import analyze_input
 
@@ -38,3 +39,85 @@ def test_analyze_input_returns_alerts_for_suspicious_flow(tmp_path: Path) -> Non
     assert len(report.alerts) == 1
     assert report.alerts[0].anomaly.is_anomaly is True
     assert report.alerts[0].explanation is not None
+
+
+def test_analyze_input_passes_host_windows_to_behavioral_model(tmp_path: Path) -> None:
+    pcap = tmp_path / "traffic.pcap"
+    pcap.write_bytes(b"pcap")
+    conn_log = tmp_path / "conn.log"
+    conn_log.write_text(
+        '{"uid":"C1","ts":10,"id.orig_h":"10.0.0.5","id.orig_p":53123,'
+        '"id.resp_h":"203.0.113.10","id.resp_p":80,"proto":"tcp","service":"http",'
+        '"duration":1,"orig_bytes":100,"resp_bytes":10,"conn_state":"SF"}\n'
+        '{"uid":"C2","ts":20,"id.orig_h":"10.0.0.5","id.orig_p":53124,'
+        '"id.resp_h":"203.0.113.11","id.resp_p":443,"proto":"tcp","service":"ssl",'
+        '"duration":1,"orig_bytes":100,"resp_bytes":0,"conn_state":"REJ"}\n',
+        encoding="utf-8",
+    )
+    model = FakeHostWindowModel()
+
+    report = analyze_input(
+        PcapInputSource(pcap),
+        runner=FakeRunner(conn_log),
+        model=model,
+        explainer=FakeExplainer(),
+    )
+
+    assert len(model.seen) == 1
+    assert isinstance(model.seen[0], HostWindowFeature)
+    assert model.seen[0].unique_destination_port_count == 2
+    assert report.total_flows == 2
+    assert len(report.alerts) == 1
+    assert report.alerts[0].flow.flow_id == "C1"
+    assert report.alerts[0].anomaly.source_ip == "10.0.0.5"
+
+
+def test_analyze_input_dns_only_pcap_does_not_crash(tmp_path: Path) -> None:
+    pcap = tmp_path / "dns-only.pcap"
+    pcap.write_bytes(b"pcap")
+    dns_log = tmp_path / "dns.log"
+    dns_log.write_text(
+        '{"uid":"D1","ts":10,"id.orig_h":"10.0.0.5","query":"example.com",'
+        '"qtype_name":"TXT","rcode_name":"NXDOMAIN"}\n',
+        encoding="utf-8",
+    )
+    model = FakeHostWindowModel()
+
+    report = analyze_input(
+        PcapInputSource(pcap),
+        runner=FakeRunner(dns_log),
+        model=model,
+        explainer=FakeExplainer(),
+    )
+
+    assert report.total_records == 1
+    assert report.total_flows == 0
+    assert len(model.seen) == 1
+    assert len(report.alerts) == 1
+    assert report.alerts[0].flow.source_ip == "10.0.0.5"
+    assert report.alerts[0].flow.dns_query_count == 1
+
+
+class FakeHostWindowModel:
+    observation_type = "source_host_60s"
+
+    def __init__(self) -> None:
+        self.seen: list[HostWindowFeature] = []
+
+    def predict(self, features: list[HostWindowFeature]) -> list[AnomalyResult]:
+        self.seen = features
+        return [
+            AnomalyResult(
+                flow_id=f"{feature.source_ip}:{feature.window_start}-{feature.window_end}",
+                score=0.99,
+                threshold=0.5,
+                is_anomaly=True,
+                severity="critical",
+                reasons=("host-window anomaly",),
+                run_id=feature.run_id,
+                window_start=feature.window_start,
+                window_end=feature.window_end,
+                source_ip=feature.source_ip,
+            )
+            for feature in features
+        ]
