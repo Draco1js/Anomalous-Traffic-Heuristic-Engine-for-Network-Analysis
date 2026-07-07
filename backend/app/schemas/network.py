@@ -117,6 +117,11 @@ class LlmExplanation:
     model: str
     text: str
     used_fallback: bool
+    category: str = "unknown"
+    summary: str = ""
+    evidence: tuple[str, ...] = ()
+    recommended_actions: tuple[str, ...] = ()
+    protocol_context: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

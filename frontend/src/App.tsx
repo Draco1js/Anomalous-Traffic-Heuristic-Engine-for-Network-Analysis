@@ -329,6 +329,20 @@ function AlertDetail({ alert }: { alert: AlertRecord }) {
       <div>
         <h3>Explanation</h3>
         <p className="explanation">{alert.explanation?.text ?? "No explanation stored"}</p>
+        {alert.explanation?.evidence?.length ? (
+          <ul className="reason-list">
+            {alert.explanation.evidence.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        ) : null}
+        {alert.explanation?.recommended_actions?.length ? (
+          <ul className="reason-list">
+            {alert.explanation.recommended_actions.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        ) : null}
       </div>
       <div>
         <h3>Flow Evidence</h3>

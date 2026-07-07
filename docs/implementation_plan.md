@@ -12,7 +12,7 @@ Deliver a browser-based network anomaly detection product, currently defaulting 
 4. Zeek JSON logs are parsed into `ZeekRecord` objects.
 5. Feature engineering converts `conn`, `dns`, `http`, and `weird` records into `FlowFeature` evidence and `HostWindowFeature` behavioral observations.
 6. `BaselineAnomalyModel` provides deterministic scoring when trained artifacts are unavailable.
-7. `GeminiExplainer` uses Gemini when configured and falls back to local explanations otherwise.
+7. `GeminiExplainer` uses Gemini with a structured JSON contract and protocol context lookup when configured, and falls back to local structured explanations otherwise.
 8. SQLite persists uploaded PCAPs, analysis jobs, and anomaly alerts for the local MVP.
 9. FastAPI exposes `/health`, `/pcaps/upload`, `/pcaps`, `/pcaps/{pcap_id}`, `/analysis/{pcap_id}/start`, `/analysis/jobs/{job_id}`, `/alerts`, and `/alerts/{alert_id}`.
 10. `load_anomaly_model` loads a trained IsolationForest artifact, a JSON rule artifact, or deterministic fallback behavior.
@@ -31,9 +31,8 @@ Deliver a browser-based network anomaly detection product, currently defaulting 
 
 1. Add dashboard charts and model metrics once model evaluation data exists.
 2. Add live Zeek runner implementation using the existing `NetworkInput` contract.
-3. Add a stricter structured LLM JSON prompt contract with protocol context lookup.
-4. Tune IsolationForest thresholds on CICIDS2017 or CTU-13 host-window exports.
-5. Add explicit auth and role-based access controls before exposing the app beyond trusted local/demo networks.
+3. Tune IsolationForest thresholds on CICIDS2017 or CTU-13 host-window exports.
+4. Add explicit auth and role-based access controls before exposing the app beyond trusted local/demo networks.
 
 ## Live Zeek Monitoring Accommodation
 

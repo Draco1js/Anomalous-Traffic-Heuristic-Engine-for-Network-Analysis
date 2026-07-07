@@ -73,6 +73,11 @@ export interface AlertRecord {
     model: string;
     text: string;
     used_fallback: boolean;
+    category?: string;
+    summary?: string;
+    evidence?: string[];
+    recommended_actions?: string[];
+    protocol_context?: string[];
   } | null;
   created_at: string;
 }

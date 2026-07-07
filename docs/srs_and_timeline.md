@@ -42,9 +42,9 @@ The system captures network traffic or accepts manual PCAP captures, uses Zeek t
    Remaining: threshold tuning on CICIDS2017/CTU-13, evaluation metrics, optional autoencoder.
 
 3. LLM Layer
-   Status: Partial.
-   Complete: Gemini integration with local fallback explanations.
-   Remaining: stricter structured JSON prompt contract, protocol context lookup/RAG, latency benchmark.
+   Status: Mostly complete for POC.
+   Complete: Gemini integration, strict structured JSON response contract, protocol context lookup, deterministic local structured fallback.
+   Remaining: richer RAG/context sources and latency benchmark.
 
 4. Dashboard Layer
    Status: Partial.
@@ -72,7 +72,7 @@ Completed from the target plan:
 
 1. Week 1 core setup: Zeek PCAP path, JSON log parsing, service-oriented backend structure.
 2. Week 2 core engine: SQLite/Postgres stores, migrations, API endpoints, Redis/RQ worker, host-window IsolationForest artifact path with saved feature manifest.
-3. Week 3 partial UI/LLM: React dashboard and Gemini/fallback explanation support exist.
+3. Week 3 UI/LLM: React dashboard plus Gemini/fallback structured explanation support exist.
 4. Week 4 PCAP E2E: Docker Compose E2E test confirms real PCAP upload, Zeek extraction, worker execution, and completed job.
 5. Week 5 partial packaging: Docker Compose, docs, tests, and security headers exist.
 
@@ -80,6 +80,5 @@ Highest priority remaining work:
 
 1. Live Zeek monitoring input.
 2. Dashboard charts and model evaluation panels.
-3. LLM structured JSON contract plus protocol context lookup.
-4. Threshold tuning on standard datasets.
-5. Auth/RBAC and rate limiting for any non-local deployment.
+3. Threshold tuning on standard datasets.
+4. Auth/RBAC and rate limiting for any non-local deployment.
