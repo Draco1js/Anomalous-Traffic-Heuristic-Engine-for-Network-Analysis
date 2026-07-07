@@ -58,3 +58,30 @@ test("dashboard stays responsive and avoids raw command overflow", async ({ page
     expect(workspaceColumns.split(" ").length).toBe(1);
   }
 });
+
+test("dark mode keeps readable colors and responsive layout", async ({ page }) => {
+  await page.goto("/");
+
+  await page.getByLabel("Switch to dark mode").click();
+
+  const theme = await page.evaluate(() => document.documentElement.dataset.theme);
+  expect(theme).toBe("dark");
+
+  const colorState = await page.evaluate(() => {
+    const bodyStyle = getComputedStyle(document.body);
+    const panel = document.querySelector(".panel");
+    const panelStyle = panel ? getComputedStyle(panel) : null;
+    return {
+      bodyBackground: bodyStyle.backgroundColor,
+      bodyColor: bodyStyle.color,
+      panelBackground: panelStyle?.backgroundColor ?? "",
+      panelColor: panelStyle?.color ?? "",
+      scrollDelta: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+
+  expect(colorState.bodyBackground).not.toBe(colorState.bodyColor);
+  expect(colorState.panelBackground).not.toBe(colorState.panelColor);
+  expect(colorState.scrollDelta).toBeLessThanOrEqual(1);
+  await expect(page.getByLabel("Switch to light mode")).toBeVisible();
+});

@@ -141,6 +141,8 @@ describe("App", () => {
   });
 
   afterEach(() => {
+    window.localStorage?.clear();
+    document.documentElement.removeAttribute("data-theme");
     vi.unstubAllGlobals();
   });
 
@@ -194,6 +196,15 @@ describe("App", () => {
         body: JSON.stringify({ interface: "en0", duration_seconds: 5 }),
       }),
     );
+  });
+
+  test("toggles dark mode explicitly", async () => {
+    render(<App />);
+
+    fireEvent.click(await screen.findByLabelText("Switch to dark mode"));
+
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(screen.getByLabelText("Switch to light mode")).toBeInTheDocument();
   });
 });
 

@@ -8,9 +8,11 @@ import {
   Database,
   FileSearch,
   Loader2,
+  Moon,
   Play,
   RefreshCw,
   ShieldAlert,
+  Sun,
   UploadCloud,
   XCircle,
 } from "lucide-react";
@@ -28,6 +30,8 @@ const queryClient = new QueryClient({
   },
 });
 
+type Theme = "light" | "dark";
+
 function Dashboard() {
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -36,10 +40,16 @@ function Dashboard() {
   const [notice, setNotice] = useState<string | null>(null);
   const [liveInterface, setLiveInterface] = useState("en0");
   const [liveDuration, setLiveDuration] = useState(60);
+  const [theme, setTheme] = useState<Theme>(() => initialTheme());
 
   useEffect(() => {
     document.title = APP_NAME;
   }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    saveTheme(theme);
+  }, [theme]);
 
   const pcapsQuery = useQuery({ queryKey: ["pcaps"], queryFn: listPcaps });
   const jobsQuery = useQuery({
@@ -115,9 +125,20 @@ function Dashboard() {
           <h1>{APP_NAME}</h1>
           <p>{APP_SUBTITLE}</p>
         </div>
-        <div className="status-pill" title="Backend health is checked through data requests">
-          <Activity size={18} aria-hidden="true" />
-          API connected
+        <div className="topbar-actions">
+          <button
+            className="theme-toggle"
+            type="button"
+            onClick={() => setTheme((current) => (current === "dark" ? "light" : "dark"))}
+            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+            title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+          >
+            {theme === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+          </button>
+          <div className="status-pill" title="Backend health is checked through data requests">
+            <Activity size={18} aria-hidden="true" />
+            API connected
+          </div>
         </div>
       </header>
 
@@ -526,6 +547,30 @@ function clampDuration(value: string) {
   const parsed = Number.parseInt(value, 10);
   if (Number.isNaN(parsed)) return 1;
   return Math.min(3600, Math.max(1, parsed));
+}
+
+function initialTheme(): Theme {
+  if (typeof window === "undefined") return "light";
+  const saved = readTheme();
+  if (saved === "light" || saved === "dark") return saved;
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function readTheme(): Theme | null {
+  try {
+    const saved = window.localStorage?.getItem("app-theme");
+    return saved === "light" || saved === "dark" ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveTheme(theme: Theme) {
+  try {
+    window.localStorage?.setItem("app-theme", theme);
+  } catch {
+    // Some embedded/test browsers disable storage; the DOM theme still applies.
+  }
 }
 
 export function App() {
