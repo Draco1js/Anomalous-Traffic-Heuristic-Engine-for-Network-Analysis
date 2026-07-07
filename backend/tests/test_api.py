@@ -193,7 +193,7 @@ def test_start_live_analysis_endpoint_uses_live_job_service(tmp_path) -> None:
     app.state.job_service = fake_service
     client = TestClient(app)
 
-    response = client.post("/analysis/live/start", json={"interface": "en0", "duration_seconds": 5})
+    response = client.post("/analysis/live-zeek/start", json={"interface": "en0", "duration_seconds": 5})
 
     assert response.status_code == 200
     assert response.json()["input_kind"] == "live_zeek"

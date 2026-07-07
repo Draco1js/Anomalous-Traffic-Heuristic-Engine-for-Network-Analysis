@@ -109,19 +109,18 @@ def get_pcap(pcap_id: str) -> dict:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@app.post("/analysis/live/start")
-def start_live_analysis(payload: LiveAnalysisRequest, background_tasks: BackgroundTasks) -> dict:
+@app.post("/analysis/live-zeek/start")
+def start_live_zeek_analysis(payload: LiveAnalysisRequest, background_tasks: BackgroundTasks) -> dict:
     try:
-        service = get_job_service()
-        job = service.start_live_analysis(payload.interface, duration_seconds=payload.duration_seconds, run_inline=False)
-        _schedule_inline_job(background_tasks, service, job)
-        return job
+        return _start_live_job(payload, background_tasks)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/analysis/{pcap_id}/start")
 def start_analysis(pcap_id: str, background_tasks: BackgroundTasks) -> dict:
+    if pcap_id == "live":
+        raise HTTPException(status_code=400, detail="Use /analysis/live-zeek/start for live Zeek capture")
     try:
         service = get_job_service()
         job = service.start_pcap_analysis(pcap_id, run_inline=False)
@@ -174,6 +173,13 @@ def get_alert(alert_id: str) -> dict:
 @app.get("/metrics/summary")
 def metrics_summary() -> dict:
     return get_store().metrics_summary()
+
+
+def _start_live_job(payload: LiveAnalysisRequest, background_tasks: BackgroundTasks) -> dict:
+    service = get_job_service()
+    job = service.start_live_analysis(payload.interface, duration_seconds=payload.duration_seconds, run_inline=False)
+    _schedule_inline_job(background_tasks, service, job)
+    return job
 
 
 def _schedule_inline_job(background_tasks: BackgroundTasks, service: AnalysisJobService, job: dict) -> None:

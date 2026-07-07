@@ -308,6 +308,19 @@ function Dashboard() {
         </div>
 
         <div className="secondary-column">
+          <section className="panel detail-panel">
+            <PanelHeader title="Scan Detail" />
+            {selectedJobQuery.data ? (
+              <ScanDetail job={selectedJobQuery.data} />
+            ) : selectedJobQuery.isLoading ? (
+              <EmptyState text="Loading scan detail" />
+            ) : selectedJobQuery.isError ? (
+              <EmptyState text={`Scan detail unavailable: ${errorMessage(selectedJobQuery.error)}`} />
+            ) : (
+              <EmptyState text="Select an analysis job" />
+            )}
+          </section>
+
           <section className="panel alerts-panel">
             <PanelHeader
               title="Alerts"
@@ -345,17 +358,6 @@ function Dashboard() {
               <EmptyState text="Loading alert detail" />
             ) : (
               <EmptyState text="Select an alert" />
-            )}
-          </section>
-
-          <section className="panel detail-panel">
-            <PanelHeader title="Scan Detail" />
-            {selectedJobQuery.data ? (
-              <ScanDetail job={selectedJobQuery.data} />
-            ) : selectedJobQuery.isLoading ? (
-              <EmptyState text="Loading scan detail" />
-            ) : (
-              <EmptyState text="Select an analysis job" />
             )}
           </section>
         </div>
@@ -659,6 +661,10 @@ function summarizeJobError(error: string) {
     return `${error.slice(0, 137)}...`;
   }
   return error;
+}
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "unknown error";
 }
 
 function formatDate(value: string) {

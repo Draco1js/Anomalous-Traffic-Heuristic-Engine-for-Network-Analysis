@@ -174,7 +174,7 @@ describe("App", () => {
           });
         }
         if (url === "/pcaps/upload") return jsonResponse(pcaps[0]);
-        if (url === "/analysis/live/start") {
+        if (url === "/analysis/live-zeek/start") {
           return jsonResponse({
             id: "job-live",
             pcap_id: null,
@@ -286,7 +286,7 @@ describe("App", () => {
 
     expect(await screen.findByText("Live capture job queued")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
-      "/analysis/live/start",
+      "/analysis/live-zeek/start",
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ interface: "en0", duration_seconds: 5 }),

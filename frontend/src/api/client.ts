@@ -37,7 +37,7 @@ export function startAnalysis(pcapId: string): Promise<AnalysisJob> {
 }
 
 export function startLiveAnalysis(payload: LiveAnalysisRequest): Promise<AnalysisJob> {
-  return request<AnalysisJob>("/analysis/live/start", {
+  return request<AnalysisJob>("/analysis/live-zeek/start", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),

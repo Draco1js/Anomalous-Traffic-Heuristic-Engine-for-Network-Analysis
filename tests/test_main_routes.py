@@ -34,7 +34,7 @@ def test_live_analysis_route_starts_queued_background_job() -> None:
     previous_service = getattr(app.state, "job_service", None)
     app.state.job_service = fake_service
     try:
-        response = TestClient(app).post("/analysis/live/start", json={"interface": "en0", "duration_seconds": 5})
+        response = TestClient(app).post("/analysis/live-zeek/start", json={"interface": "en0", "duration_seconds": 5})
     finally:
         if previous_service is None:
             delattr(app.state, "job_service")
