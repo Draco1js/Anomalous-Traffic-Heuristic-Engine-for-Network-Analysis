@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from backend.app.schemas.network import AnomalyResult, HostWindowFeature
-from backend.app.services.input_sources import PcapInputSource
+from backend.app.services.input_sources import LiveZeekInputSource, PcapInputSource
 from backend.app.services.pipeline import analyze_input
 
 
@@ -19,6 +19,16 @@ class FakeExplainer:
         from llm.explain import fallback_explanation
 
         return fallback_explanation(flow, anomaly)
+
+
+class FakeLiveRunner:
+    def __init__(self, log: Path) -> None:
+        self.log = log
+
+    def run(self, network_input):
+        assert network_input.kind == "live_zeek"
+        assert network_input.metadata["interface"] == "en0"
+        return [self.log]
 
 
 def test_analyze_input_returns_alerts_for_suspicious_flow(tmp_path: Path) -> None:
@@ -96,6 +106,29 @@ def test_analyze_input_dns_only_pcap_does_not_crash(tmp_path: Path) -> None:
     assert len(report.alerts) == 1
     assert report.alerts[0].flow.source_ip == "10.0.0.5"
     assert report.alerts[0].flow.dns_query_count == 1
+
+
+def test_analyze_input_accepts_live_zeek_source_contract(tmp_path: Path) -> None:
+    conn_log = tmp_path / "conn.log"
+    conn_log.write_text(
+        '{"uid":"L1","ts":10,"id.orig_h":"10.0.0.5","id.orig_p":53123,'
+        '"id.resp_h":"203.0.113.10","id.resp_p":443,"proto":"tcp","service":"ssl",'
+        '"duration":1,"orig_bytes":100,"resp_bytes":10,"conn_state":"SF"}\n',
+        encoding="utf-8",
+    )
+    model = FakeHostWindowModel()
+
+    report = analyze_input(
+        LiveZeekInputSource("en0", duration_seconds=5),
+        runner=FakeLiveRunner(conn_log),
+        model=model,
+        explainer=FakeExplainer(),
+    )
+
+    assert report.input.kind == "live_zeek"
+    assert report.input.metadata["duration_seconds"] == 5
+    assert len(model.seen) == 1
+    assert report.total_flows == 1
 
 
 class FakeHostWindowModel:

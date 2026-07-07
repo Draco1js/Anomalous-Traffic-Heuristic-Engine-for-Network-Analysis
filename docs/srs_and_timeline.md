@@ -33,8 +33,8 @@ The system captures network traffic or accepts manual PCAP captures, uses Zeek t
 
 1. Network Parsing Layer
    Status: Partial.
-   Complete: PCAP upload, Zeek JSON log extraction, Zeek parser, deterministic PCAP fixture, Docker E2E PCAP analysis.
-   Remaining: live interface monitoring and continuous Zeek log tailing.
+   Complete: PCAP upload, Zeek JSON log extraction, Zeek parser, deterministic PCAP fixture, Docker E2E PCAP analysis, bounded `live_zeek` interface capture runner.
+   Remaining: continuous Zeek log tailing, live analysis job orchestration, and dashboard live-source controls.
 
 2. ML Layer
    Status: Mostly complete for POC.
@@ -70,7 +70,7 @@ The system captures network traffic or accepts manual PCAP captures, uses Zeek t
 
 Completed from the target plan:
 
-1. Week 1 core setup: Zeek PCAP path, JSON log parsing, service-oriented backend structure.
+1. Week 1 core setup: Zeek PCAP path, bounded live Zeek runner path, JSON log parsing, service-oriented backend structure.
 2. Week 2 core engine: SQLite/Postgres stores, migrations, API endpoints, Redis/RQ worker, host-window IsolationForest artifact path with saved feature manifest.
 3. Week 3 UI/LLM: React dashboard plus Gemini/fallback structured explanation support exist.
 4. Week 4 PCAP E2E: Docker Compose E2E test confirms real PCAP upload, Zeek extraction, worker execution, and completed job.
@@ -78,7 +78,7 @@ Completed from the target plan:
 
 Highest priority remaining work:
 
-1. Live Zeek monitoring input.
+1. Continuous live Zeek job orchestration and dashboard controls.
 2. Dashboard charts and model evaluation panels.
 3. Threshold tuning on standard datasets.
 4. Auth/RBAC and rate limiting for any non-local deployment.

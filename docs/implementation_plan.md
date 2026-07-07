@@ -7,8 +7,8 @@ Deliver a browser-based network anomaly detection product, currently defaulting 
 ## Current Implementation Baseline
 
 1. `PcapInputSource` validates `.pcap` and `.pcapng` files.
-2. `LiveZeekInputSource` reserves the future live monitoring contract.
-3. `ZeekRunner` runs Zeek for PCAP inputs when Zeek is installed.
+2. `LiveZeekInputSource` describes bounded live interface captures using the same pipeline contract as PCAP inputs.
+3. `ZeekRunner` runs Zeek for PCAP inputs and bounded `live_zeek` interface captures when Zeek is installed.
 4. Zeek JSON logs are parsed into `ZeekRecord` objects.
 5. Feature engineering converts `conn`, `dns`, `http`, and `weird` records into `FlowFeature` evidence and `HostWindowFeature` behavioral observations.
 6. `BaselineAnomalyModel` provides deterministic scoring when trained artifacts are unavailable.
@@ -30,16 +30,16 @@ Deliver a browser-based network anomaly detection product, currently defaulting 
 ## Next Implementation Steps
 
 1. Add dashboard charts and model metrics once model evaluation data exists.
-2. Add live Zeek runner implementation using the existing `NetworkInput` contract.
+2. Add continuous live monitoring jobs and dashboard filters on top of the bounded live runner.
 3. Tune IsolationForest thresholds on CICIDS2017 or CTU-13 host-window exports.
 4. Add explicit auth and role-based access controls before exposing the app beyond trusted local/demo networks.
 
 ## Live Zeek Monitoring Accommodation
 
-Live monitoring should be added as a new runner/source pair:
+Live monitoring now has a bounded runner/source pair. Continuous monitoring still needs job orchestration:
 
 1. Keep `NetworkInput.kind == "live_zeek"` for interface-based monitoring.
-2. Implement a `LiveZeekRunner` that starts Zeek against an interface and tails JSON logs.
+2. `ZeekRunner` can start Zeek against a validated interface for a bounded capture duration and parse generated JSON logs.
 3. Reuse `parse_zeek_json_log`, `build_flow_features`, `build_host_window_features`, anomaly scoring, alert generation, and explanations.
 4. Add job mode `continuous` for live analysis, separate from PCAP job mode `batch`.
 5. Store live alerts with source metadata `{ "interface": "eth0" }`.

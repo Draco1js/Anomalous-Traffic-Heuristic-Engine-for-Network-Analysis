@@ -2,11 +2,12 @@
 
 Network-level anomaly detection product built around PCAP ingestion, Zeek log extraction, feature engineering, anomaly scoring, Gemini explanations, and a browser dashboard. The default runtime product name is `CLOVE`, but it is configurable.
 
-The first complete implementation targets repeatable PCAP analysis. The input layer is intentionally abstracted so live Zeek monitoring can be added later as another input source without replacing the ML, alerting, explanation, or dashboard layers.
+The first complete implementation targets repeatable PCAP analysis. The input layer also supports bounded live Zeek interface captures at the runner level, while continuous live monitoring jobs remain a planned orchestration layer.
 
 ## Current MVP
 
 - Parse Zeek JSON logs.
+- Run Zeek against uploaded PCAPs and bounded live interface captures.
 - Convert Zeek records into flow-level evidence and source-host-window behavioral features.
 - Score flows with a deterministic baseline anomaly model.
 - Load a trained host-window IsolationForest artifact or JSON rule artifact, with fallback behavior for missing default artifacts.

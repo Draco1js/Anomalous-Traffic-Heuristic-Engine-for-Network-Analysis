@@ -33,15 +33,18 @@ class LiveZeekInputSource:
     source instead of changing feature extraction or alerting.
     """
 
-    def __init__(self, interface: str) -> None:
+    def __init__(self, interface: str, *, duration_seconds: int = 60) -> None:
         self.interface = interface
+        self.duration_seconds = duration_seconds
 
     def describe(self) -> NetworkInput:
         if not self.interface.strip():
             raise ValueError("Live Zeek interface cannot be empty")
+        if self.duration_seconds <= 0:
+            raise ValueError("Live Zeek duration must be greater than 0")
         return NetworkInput(
             kind="live_zeek",
             location=self.interface,
             display_name=f"live:{self.interface}",
-            metadata={"interface": self.interface},
+            metadata={"interface": self.interface, "duration_seconds": self.duration_seconds},
         )

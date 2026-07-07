@@ -1,14 +1,20 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
+from uuid import uuid4
 
 from backend.app.schemas.network import NetworkInput, ZeekRecord
 
 
 SUPPORTED_LOGS = ("conn", "dns", "http", "ssl", "weird")
+DEFAULT_LIVE_CAPTURE_SECONDS = 60
+MAX_LIVE_CAPTURE_SECONDS = 3600
+SAFE_INTERFACE_PATTERN = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 
 
 class ZeekUnavailableError(RuntimeError):
@@ -20,13 +26,16 @@ class ZeekRunner:
         self.output_root = output_root
 
     def run(self, network_input: NetworkInput) -> list[Path]:
-        if network_input.kind != "pcap":
-            raise NotImplementedError("Live Zeek monitoring runner is planned but not implemented yet")
-
         zeek = shutil.which("zeek")
         if zeek is None:
             raise ZeekUnavailableError("Zeek CLI was not found on PATH")
+        if network_input.kind == "pcap":
+            return self._run_pcap(zeek, network_input)
+        if network_input.kind == "live_zeek":
+            return self._run_live(zeek, network_input)
+        raise ValueError(f"Unsupported network input kind: {network_input.kind}")
 
+    def _run_pcap(self, zeek: str, network_input: NetworkInput) -> list[Path]:
         input_path = Path(network_input.location).resolve()
         output_dir = self.output_root / input_path.stem
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -38,7 +47,38 @@ class ZeekRunner:
             capture_output=True,
             text=True,
         )
-        return [output_dir / f"{name}.log" for name in SUPPORTED_LOGS if (output_dir / f"{name}.log").exists()]
+        return _existing_logs(output_dir)
+
+    def _run_live(self, zeek: str, network_input: NetworkInput) -> list[Path]:
+        options = _live_options(network_input)
+        output_dir = self.output_root / f"live_{options.safe_interface}_{uuid4().hex}"
+        output_dir.mkdir(parents=True, exist_ok=True)
+        process = subprocess.Popen(
+            [zeek, "-i", options.interface, "LogAscii::use_json=T"],
+            cwd=output_dir,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            stdout, stderr = process.communicate(timeout=options.duration_seconds)
+        except subprocess.TimeoutExpired:
+            process.terminate()
+            try:
+                process.communicate(timeout=10)
+            except subprocess.TimeoutExpired as exc:
+                process.kill()
+                process.communicate()
+                raise RuntimeError(f"Zeek live capture did not stop cleanly on {options.interface}") from exc
+        else:
+            if process.returncode not in (0, None):
+                raise subprocess.CalledProcessError(
+                    process.returncode,
+                    [zeek, "-i", options.interface, "LogAscii::use_json=T"],
+                    output=stdout,
+                    stderr=stderr,
+                )
+        return _existing_logs(output_dir)
 
 
 def parse_zeek_json_log(path: Path) -> list[ZeekRecord]:
@@ -62,3 +102,32 @@ def parse_zeek_logs(paths: list[Path]) -> list[ZeekRecord]:
     for path in paths:
         records.extend(parse_zeek_json_log(path))
     return records
+
+
+@dataclass(frozen=True)
+class _LiveOptions:
+    interface: str
+    safe_interface: str
+    duration_seconds: int
+
+
+def _live_options(network_input: NetworkInput) -> _LiveOptions:
+    interface = str(network_input.metadata.get("interface") or network_input.location).strip()
+    if not SAFE_INTERFACE_PATTERN.fullmatch(interface):
+        raise ValueError("Live Zeek interface contains unsupported characters")
+    duration = _duration_seconds(network_input.metadata.get("duration_seconds", DEFAULT_LIVE_CAPTURE_SECONDS))
+    return _LiveOptions(interface=interface, safe_interface=interface.replace(":", "_"), duration_seconds=duration)
+
+
+def _duration_seconds(value) -> int:
+    try:
+        duration = int(value)
+    except (TypeError, ValueError):
+        raise ValueError("Live Zeek duration must be an integer number of seconds") from None
+    if duration <= 0 or duration > MAX_LIVE_CAPTURE_SECONDS:
+        raise ValueError(f"Live Zeek duration must be between 1 and {MAX_LIVE_CAPTURE_SECONDS} seconds")
+    return duration
+
+
+def _existing_logs(output_dir: Path) -> list[Path]:
+    return [output_dir / f"{name}.log" for name in SUPPORTED_LOGS if (output_dir / f"{name}.log").exists()]
