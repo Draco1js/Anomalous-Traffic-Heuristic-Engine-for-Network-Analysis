@@ -387,7 +387,7 @@ button {
   cursor: pointer;
 }
 
-:root[data-theme="dark"] button:not(.secondary-button):not(.icon-button):not(.theme-toggle):not(.row-button):not(.alert-row) {
+:root[data-theme="dark"] button:not(.secondary-button):not(.icon-button):not(.theme-toggle):not(.row-button):not(.alert-row):not(.job-item) {
   color: #061016;
 }
 
@@ -515,8 +515,21 @@ small {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr);
   gap: 10px;
+  width: 100%;
   padding: 14px 16px;
   border-bottom: 1px solid var(--border-soft);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+}
+
+.job-item:hover {
+  background: var(--surface-subtle);
+}
+
+.job-item.selected {
+  background: var(--accent-soft);
 }
 
 .job-item div {
@@ -613,6 +626,10 @@ small {
 .evidence-json {
   border: 1px solid var(--border-soft);
   background: var(--surface-subtle);
+}
+
+.danger-block {
+  color: var(--danger);
 }
 
 .evidence-grid div {

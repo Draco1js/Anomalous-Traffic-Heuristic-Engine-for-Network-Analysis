@@ -50,22 +50,26 @@ class AnalysisJobService:
         self.analyze_func = analyze_func or analyze_input
         self.queue = queue
 
-    def start_pcap_analysis(self, pcap_id: str) -> dict:
+    def start_pcap_analysis(self, pcap_id: str, *, run_inline: bool = True) -> dict:
         self.store.get_pcap(pcap_id)
         job = self.store.create_job(pcap_id)
         if self.queue is not None:
             queue_job_id = self.queue.enqueue(job["id"])
             job["queue_job_id"] = queue_job_id
             return job
+        if not run_inline:
+            return job
         return self.execute_job(job["id"])
 
-    def start_live_analysis(self, interface: str, duration_seconds: int = 60) -> dict:
+    def start_live_analysis(self, interface: str, duration_seconds: int = 60, *, run_inline: bool = True) -> dict:
         # Validate before creating a durable job row.
         LiveZeekInputSource(interface, duration_seconds=duration_seconds).describe()
         job = self.store.create_live_job(interface, duration_seconds)
         if self.queue is not None:
             queue_job_id = self.queue.enqueue(job["id"])
             job["queue_job_id"] = queue_job_id
+            return job
+        if not run_inline:
             return job
         return self.execute_job(job["id"])
 

@@ -86,6 +86,54 @@ const failedJobs = [
   },
 ];
 
+const jobDetail = {
+  ...jobs[0],
+  input_kind: "pcap",
+  input_location: "data/uploads/traffic.pcap",
+  display_name: "traffic.pcap",
+  input_metadata: {},
+  alerts,
+  analysis_detail: {
+    input: {
+      kind: "pcap",
+      location: "data/uploads/traffic.pcap",
+      display_name: "traffic.pcap",
+      metadata: {},
+    },
+    zeek_logs: ["data/zeek_logs/traffic/conn.log", "data/zeek_logs/traffic/dns.log"],
+    zeek_records: [
+      {
+        log_type: "conn",
+        fields: {
+          uid: "C1",
+          ts: 0,
+          "id.orig_h": "10.0.0.5",
+          "id.resp_h": "203.0.113.10",
+        },
+      },
+      {
+        log_type: "dns",
+        fields: {
+          uid: "C1",
+          query: "example.test",
+        },
+      },
+    ],
+    flow_features: [alerts[0].flow],
+    host_window_features: [
+      {
+        run_id: "traffic.pcap",
+        window_start: 0,
+        window_end: 60,
+        source_ip: "10.0.0.5",
+        connection_count: 3,
+        unique_destination_port_count: 3,
+      },
+    ],
+    alert_count: 1,
+  },
+};
+
 const metrics = {
   pcaps: 1,
   jobs: 1,
@@ -106,6 +154,25 @@ describe("App", () => {
         if (url === "/analysis/jobs?limit=50") return jsonResponse(failedJobs);
         if (url === "/metrics/summary") return jsonResponse(metrics);
         if (url === "/alerts/alert-1") return jsonResponse(alerts[0]);
+        if (url === "/analysis/jobs/job-1/detail") return jsonResponse(jobDetail);
+        if (url === "/analysis/jobs/job-2/detail") {
+          return jsonResponse({
+            ...failedJobs[1],
+            input_kind: "pcap",
+            input_location: "data/uploads/bad.pcap",
+            display_name: "bad.pcap",
+            input_metadata: {},
+            alerts: [],
+            analysis_detail: {
+              input: null,
+              zeek_logs: [],
+              zeek_records: [],
+              flow_features: [],
+              host_window_features: [],
+              alert_count: 0,
+            },
+          });
+        }
         if (url === "/pcaps/upload") return jsonResponse(pcaps[0]);
         if (url === "/analysis/live/start") {
           return jsonResponse({
@@ -167,7 +234,36 @@ describe("App", () => {
 
     expect(await screen.findByText("Critical alert explanation")).toBeInTheDocument();
     expect(screen.getByText("3 Zeek weird event(s)")).toBeInTheDocument();
-    expect(screen.getByText(/"source_ip": "10.0.0.5"/)).toBeInTheDocument();
+    expect(within(screen.getByLabelText("Alert flow evidence JSON")).getByText(/"source_ip": "10.0.0.5"/)).toBeInTheDocument();
+  });
+
+  test("shows scan detail with raw Zeek records and generated features", async () => {
+    render(<App />);
+
+    expect(await screen.findByText("Raw Zeek Records")).toBeInTheDocument();
+    expect(within(screen.getByLabelText("Raw Zeek records JSON")).getByText(/"log_type": "conn"/)).toBeInTheDocument();
+    expect(screen.getByText("Flow Features")).toBeInTheDocument();
+    expect(within(screen.getByLabelText("Flow features JSON")).getByText(/"flow_id": "C1"/)).toBeInTheDocument();
+    expect(screen.getByText("Host Window Features")).toBeInTheDocument();
+    expect(within(screen.getByLabelText("Host window features JSON")).getByText(/"unique_destination_port_count": 3/)).toBeInTheDocument();
+  });
+
+  test("refresh dashboard refetches the dashboard and selected detail queries", async () => {
+    const fetchMock = vi.mocked(fetch);
+    render(<App />);
+
+    await screen.findByText("Raw Zeek Records");
+    fetchMock.mockClear();
+
+    fireEvent.click(screen.getByLabelText("Refresh dashboard"));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith("/pcaps?limit=50", undefined);
+      expect(fetchMock).toHaveBeenCalledWith("/analysis/jobs?limit=50", undefined);
+      expect(fetchMock).toHaveBeenCalledWith("/alerts?limit=50", undefined);
+      expect(fetchMock).toHaveBeenCalledWith("/metrics/summary", undefined);
+      expect(fetchMock).toHaveBeenCalledWith("/analysis/jobs/job-1/detail", undefined);
+    });
   });
 
   test("rejects unsupported upload extensions before calling the API", async () => {
@@ -186,7 +282,7 @@ describe("App", () => {
 
     fireEvent.change(await screen.findByDisplayValue("en0"), { target: { value: "en0" } });
     fireEvent.change(screen.getByDisplayValue("60"), { target: { value: "5" } });
-    fireEvent.click(screen.getByRole("button", { name: /capture/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Start live Zeek capture" }));
 
     expect(await screen.findByText("Live capture job queued")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(

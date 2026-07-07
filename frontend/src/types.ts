@@ -62,6 +62,25 @@ export interface FlowEvidence {
   weird_event_count: number;
 }
 
+export interface ZeekRecord {
+  log_type: string;
+  fields: Record<string, unknown>;
+}
+
+export interface AnalysisDetail {
+  input: {
+    kind: string;
+    location: string;
+    display_name: string;
+    metadata: Record<string, unknown>;
+  } | null;
+  zeek_logs: string[];
+  zeek_records: ZeekRecord[];
+  flow_features: FlowEvidence[];
+  host_window_features: Array<Record<string, unknown>>;
+  alert_count: number;
+}
+
 export interface AlertRecord {
   id: string;
   job_id: string;
@@ -89,4 +108,9 @@ export interface AlertRecord {
     protocol_context?: string[];
   } | null;
   created_at: string;
+}
+
+export interface JobDetail extends AnalysisJob {
+  alerts: AlertRecord[];
+  analysis_detail: AnalysisDetail;
 }

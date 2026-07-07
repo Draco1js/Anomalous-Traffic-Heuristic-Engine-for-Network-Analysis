@@ -39,6 +39,7 @@ class SQLiteStore:
                     input_location TEXT NOT NULL DEFAULT '',
                     display_name TEXT NOT NULL DEFAULT '',
                     input_metadata_json TEXT,
+                    analysis_detail_json TEXT,
                     status TEXT NOT NULL,
                     error TEXT,
                     total_records INTEGER NOT NULL DEFAULT 0,
@@ -124,10 +125,11 @@ class SQLiteStore:
             connection.execute(
                 """
                 UPDATE analysis_jobs
-                SET status = ?, total_records = ?, total_flows = ?, error = NULL, updated_at = CURRENT_TIMESTAMP
+                SET status = ?, total_records = ?, total_flows = ?, error = NULL,
+                    analysis_detail_json = ?, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ?
                 """,
-                ("completed", report.total_records, report.total_flows, job_id),
+                ("completed", report.total_records, report.total_flows, _json(_analysis_detail(report)), job_id),
             )
             for alert in report.alerts:
                 connection.execute(
@@ -159,6 +161,23 @@ class SQLiteStore:
         if row is None:
             raise KeyError(f"Job not found: {job_id}")
         return _decode_job(dict(row))
+
+    def get_job_detail(self, job_id: str) -> dict[str, Any]:
+        with self._connect() as connection:
+            job_row = connection.execute("SELECT * FROM analysis_jobs WHERE id = ?", (job_id,)).fetchone()
+            alert_rows = connection.execute(
+                "SELECT * FROM anomaly_alerts WHERE job_id = ? ORDER BY created_at DESC",
+                (job_id,),
+            ).fetchall()
+        if job_row is None:
+            raise KeyError(f"Job not found: {job_id}")
+        job = _decode_job(dict(job_row), include_detail=True)
+        analysis_detail = job.pop("analysis_detail")
+        return {
+            **job,
+            "alerts": [_decode_alert(dict(row)) for row in alert_rows],
+            "analysis_detail": analysis_detail,
+        }
 
     def list_jobs(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
         with self._connect() as connection:
@@ -232,6 +251,7 @@ def _ensure_job_schema(connection: sqlite3.Connection) -> None:
         "input_location": "TEXT NOT NULL DEFAULT ''",
         "display_name": "TEXT NOT NULL DEFAULT ''",
         "input_metadata_json": "TEXT",
+        "analysis_detail_json": "TEXT",
     }
     for name, definition in additions.items():
         if name not in columns:
@@ -258,6 +278,7 @@ def _rebuild_jobs_with_nullable_pcap(connection: sqlite3.Connection) -> None:
             input_location TEXT NOT NULL DEFAULT '',
             display_name TEXT NOT NULL DEFAULT '',
             input_metadata_json TEXT,
+            analysis_detail_json TEXT,
             status TEXT NOT NULL,
             error TEXT,
             total_records INTEGER NOT NULL DEFAULT 0,
@@ -268,9 +289,9 @@ def _rebuild_jobs_with_nullable_pcap(connection: sqlite3.Connection) -> None:
         );
 
         INSERT INTO analysis_jobs_new
-        (id, pcap_id, input_kind, input_location, display_name, input_metadata_json, status, error,
+        (id, pcap_id, input_kind, input_location, display_name, input_metadata_json, analysis_detail_json, status, error,
          total_records, total_flows, created_at, updated_at)
-        SELECT id, pcap_id, 'pcap', pcap_id, pcap_id, '{}', status, error,
+        SELECT id, pcap_id, 'pcap', pcap_id, pcap_id, '{}', NULL, status, error,
                total_records, total_flows, created_at, updated_at
         FROM analysis_jobs;
 
@@ -280,9 +301,12 @@ def _rebuild_jobs_with_nullable_pcap(connection: sqlite3.Connection) -> None:
     )
 
 
-def _decode_job(row: dict[str, Any]) -> dict[str, Any]:
+def _decode_job(row: dict[str, Any], *, include_detail: bool = False) -> dict[str, Any]:
     metadata = row.pop("input_metadata_json", None)
+    detail = row.pop("analysis_detail_json", None)
     row["input_metadata"] = json.loads(metadata) if metadata else {}
+    if include_detail:
+        row["analysis_detail"] = json.loads(detail) if detail else _empty_analysis_detail()
     if "input_kind" not in row or not row["input_kind"]:
         row["input_kind"] = "pcap"
     return row
@@ -294,3 +318,30 @@ def _decode_alert(row: dict[str, Any]) -> dict[str, Any]:
     explanation = row.pop("explanation_json")
     row["explanation"] = json.loads(explanation) if explanation else None
     return row
+
+
+def _analysis_detail(report: AnalysisReport) -> dict[str, Any]:
+    return {
+        "input": {
+            "kind": report.input.kind,
+            "location": str(report.input.location),
+            "display_name": report.input.display_name,
+            "metadata": report.input.metadata,
+        },
+        "zeek_logs": list(report.zeek_logs),
+        "zeek_records": [asdict(record) for record in report.zeek_records],
+        "flow_features": [asdict(feature) for feature in report.flow_features],
+        "host_window_features": [feature.model_dump() for feature in report.host_window_features],
+        "alert_count": len(report.alerts),
+    }
+
+
+def _empty_analysis_detail() -> dict[str, Any]:
+    return {
+        "input": None,
+        "zeek_logs": [],
+        "zeek_records": [],
+        "flow_features": [],
+        "host_window_features": [],
+        "alert_count": 0,
+    }

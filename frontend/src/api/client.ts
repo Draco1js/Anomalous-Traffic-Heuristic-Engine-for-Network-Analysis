@@ -1,4 +1,4 @@
-import type { AlertRecord, AnalysisJob, LiveAnalysisRequest, MetricsSummary, PcapRecord } from "../types";
+import type { AlertRecord, AnalysisJob, JobDetail, LiveAnalysisRequest, MetricsSummary, PcapRecord } from "../types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -46,6 +46,10 @@ export function startLiveAnalysis(payload: LiveAnalysisRequest): Promise<Analysi
 
 export function getJob(jobId: string): Promise<AnalysisJob> {
   return request<AnalysisJob>(`/analysis/jobs/${jobId}`);
+}
+
+export function getJobDetail(jobId: string): Promise<JobDetail> {
+  return request<JobDetail>(`/analysis/jobs/${jobId}/detail`);
 }
 
 export function listJobs(): Promise<AnalysisJob[]> {

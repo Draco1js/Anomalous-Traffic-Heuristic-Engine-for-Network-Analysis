@@ -54,6 +54,10 @@ def analyze_input(
         total_records=len(records),
         total_flows=len(flow_features),
         alerts=tuple(alerts),
+        zeek_logs=tuple(str(path) for path in log_paths),
+        zeek_records=tuple(records),
+        flow_features=tuple(flow_features),
+        host_window_features=tuple(host_window_features),
     )
 
 

@@ -137,3 +137,7 @@ class AnalysisReport:
     total_records: int
     total_flows: int
     alerts: tuple[Alert, ...]
+    zeek_logs: tuple[str, ...] = ()
+    zeek_records: tuple[ZeekRecord, ...] = ()
+    flow_features: tuple[FlowFeature, ...] = ()
+    host_window_features: tuple[HostWindowFeature, ...] = ()

@@ -36,6 +36,7 @@ class AnalysisJobRow(Base):
     input_location: Mapped[str] = mapped_column(Text, default="", nullable=False)
     display_name: Mapped[str] = mapped_column(Text, default="", nullable=False)
     input_metadata_json: Mapped[str | None] = mapped_column(Text)
+    analysis_detail_json: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     error: Mapped[str | None] = mapped_column(Text)
     total_records: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -135,6 +136,7 @@ class SQLAlchemyStore:
             job.error = None
             job.total_records = report.total_records
             job.total_flows = report.total_flows
+            job.analysis_detail_json = _json(_analysis_detail(report))
             for alert in report.alerts:
                 session.add(
                     AnomalyAlertRow(
@@ -161,6 +163,22 @@ class SQLAlchemyStore:
         if row is None:
             raise KeyError(f"Job not found: {job_id}")
         return _job_dict(row)
+
+    def get_job_detail(self, job_id: str) -> dict[str, Any]:
+        with self.session_factory() as session:
+            job = session.get(AnalysisJobRow, job_id)
+            if job is None:
+                raise KeyError(f"Job not found: {job_id}")
+            alerts = session.scalars(
+                select(AnomalyAlertRow).where(AnomalyAlertRow.job_id == job_id).order_by(AnomalyAlertRow.created_at.desc())
+            ).all()
+            job_detail = _job_dict(job, include_detail=True)
+        analysis_detail = job_detail.pop("analysis_detail")
+        return {
+            **job_detail,
+            "alerts": [_alert_dict(alert) for alert in alerts],
+            "analysis_detail": analysis_detail,
+        }
 
     def list_jobs(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
         with self.session_factory() as session:
@@ -236,8 +254,8 @@ def _pcap_dict(row: PcapRow) -> dict[str, Any]:
     return {"id": row.id, "filename": row.filename, "path": row.path, "created_at": str(row.created_at)}
 
 
-def _job_dict(row: AnalysisJobRow) -> dict[str, Any]:
-    return {
+def _job_dict(row: AnalysisJobRow, *, include_detail: bool = False) -> dict[str, Any]:
+    payload = {
         "id": row.id,
         "pcap_id": row.pcap_id,
         "input_kind": row.input_kind,
@@ -251,6 +269,9 @@ def _job_dict(row: AnalysisJobRow) -> dict[str, Any]:
         "created_at": str(row.created_at),
         "updated_at": str(row.updated_at),
     }
+    if include_detail:
+        payload["analysis_detail"] = json.loads(row.analysis_detail_json) if row.analysis_detail_json else _empty_analysis_detail()
+    return payload
 
 
 def _alert_dict(row: AnomalyAlertRow) -> dict[str, Any]:
@@ -264,4 +285,31 @@ def _alert_dict(row: AnomalyAlertRow) -> dict[str, Any]:
         "anomaly": json.loads(row.anomaly_json),
         "explanation": json.loads(row.explanation_json) if row.explanation_json else None,
         "created_at": str(row.created_at),
+    }
+
+
+def _analysis_detail(report: AnalysisReport) -> dict[str, Any]:
+    return {
+        "input": {
+            "kind": report.input.kind,
+            "location": str(report.input.location),
+            "display_name": report.input.display_name,
+            "metadata": report.input.metadata,
+        },
+        "zeek_logs": list(report.zeek_logs),
+        "zeek_records": [asdict(record) for record in report.zeek_records],
+        "flow_features": [asdict(feature) for feature in report.flow_features],
+        "host_window_features": [feature.model_dump() for feature in report.host_window_features],
+        "alert_count": len(report.alerts),
+    }
+
+
+def _empty_analysis_detail() -> dict[str, Any]:
+    return {
+        "input": None,
+        "zeek_logs": [],
+        "zeek_records": [],
+        "flow_features": [],
+        "host_window_features": [],
+        "alert_count": 0,
     }

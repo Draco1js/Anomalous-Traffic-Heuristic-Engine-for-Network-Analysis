@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from backend.app.database.sqlite import SQLiteStore
-from backend.app.schemas.network import Alert, AnalysisReport, AnomalyResult, FlowFeature, LlmExplanation, NetworkInput
+from backend.app.schemas.network import Alert, AnalysisReport, AnomalyResult, FlowFeature, LlmExplanation, NetworkInput, ZeekRecord
 
 
 def _report() -> AnalysisReport:
@@ -42,6 +42,9 @@ def _report() -> AnalysisReport:
         total_records=3,
         total_flows=1,
         alerts=(Alert(flow=flow, anomaly=anomaly, explanation=explanation),),
+        zeek_logs=("data/zeek_logs/traffic/conn.log",),
+        zeek_records=(ZeekRecord(log_type="conn", fields={"uid": "C1", "id.orig_h": "10.0.0.5"}),),
+        flow_features=(flow,),
     )
 
 
@@ -61,6 +64,22 @@ def test_sqlite_store_persists_pcap_job_and_alert(tmp_path: Path) -> None:
     assert alerts[0]["severity"] == "critical"
     assert alerts[0]["flow"]["source_ip"] == "10.0.0.5"
     assert alerts[0]["explanation"]["used_fallback"] is True
+
+
+def test_sqlite_store_returns_completed_job_detail(tmp_path: Path) -> None:
+    store = SQLiteStore(tmp_path / "test.sqlite3")
+    pcap = store.create_pcap("traffic.pcap", tmp_path / "traffic.pcap")
+    job = store.create_job(pcap["id"])
+    store.mark_job_running(job["id"])
+    store.complete_job(job["id"], _report())
+
+    detail = store.get_job_detail(job["id"])
+
+    assert detail["status"] == "completed"
+    assert len(detail["alerts"]) == 1
+    assert detail["analysis_detail"]["zeek_logs"] == ["data/zeek_logs/traffic/conn.log"]
+    assert detail["analysis_detail"]["zeek_records"][0]["fields"]["uid"] == "C1"
+    assert detail["analysis_detail"]["flow_features"][0]["destination_port"] == 443
 
 
 def test_sqlite_store_creates_live_job(tmp_path: Path) -> None:

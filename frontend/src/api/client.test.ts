@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { listPcaps, startAnalysis } from "./client";
+import { getJobDetail, listPcaps, startAnalysis } from "./client";
 
 describe("API client", () => {
   afterEach(() => {
@@ -22,5 +22,13 @@ describe("API client", () => {
     );
 
     await expect(startAnalysis("missing")).rejects.toThrow("not found");
+  });
+
+  test("loads job detail from the detail endpoint", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: "job-1", analysis_detail: { zeek_records: [] } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getJobDetail("job-1")).resolves.toEqual({ id: "job-1", analysis_detail: { zeek_records: [] } });
+    expect(fetchMock).toHaveBeenCalledWith("/analysis/jobs/job-1/detail", undefined);
   });
 });

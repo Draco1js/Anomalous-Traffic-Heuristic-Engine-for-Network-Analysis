@@ -103,3 +103,16 @@ def test_analysis_job_service_can_enqueue_without_running(tmp_path: Path) -> Non
     assert job["status"] == "queued"
     assert job["queue_job_id"] == "rq-job-1"
     assert enqueued == [job["id"]]
+
+
+def test_analysis_job_service_can_create_live_job_without_inline_execution(tmp_path: Path) -> None:
+    store = SQLiteStore(tmp_path / "jobs.sqlite3")
+
+    def should_not_run(source):
+        raise AssertionError("analysis should be deferred")
+
+    job = AnalysisJobService(store, analyze_func=should_not_run).start_live_analysis("en0", duration_seconds=5, run_inline=False)
+
+    assert job["status"] == "queued"
+    assert job["input_kind"] == "live_zeek"
+    assert store.get_job(job["id"])["status"] == "queued"

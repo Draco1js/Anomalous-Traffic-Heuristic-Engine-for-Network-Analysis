@@ -16,9 +16,9 @@ import {
   UploadCloud,
   XCircle,
 } from "lucide-react";
-import { getAlert, getMetricsSummary, listAlerts, listJobs, listPcaps, startAnalysis, startLiveAnalysis, uploadPcap } from "./api/client";
+import { getAlert, getJobDetail, getMetricsSummary, listAlerts, listJobs, listPcaps, startAnalysis, startLiveAnalysis, uploadPcap } from "./api/client";
 import { APP_NAME, APP_SUBTITLE } from "./config";
-import type { AlertRecord, AnalysisJob, JobStatus, MetricsSummary, Severity } from "./types";
+import type { AlertRecord, AnalysisJob, JobDetail, JobStatus, MetricsSummary, Severity } from "./types";
 import "./style.css";
 
 const queryClient = new QueryClient({
@@ -37,6 +37,7 @@ function Dashboard() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [selectedPcapId, setSelectedPcapId] = useState<string | null>(null);
   const [selectedAlertId, setSelectedAlertId] = useState<string | null>(null);
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [liveInterface, setLiveInterface] = useState("en0");
   const [liveDuration, setLiveDuration] = useState(60);
@@ -67,11 +68,27 @@ function Dashboard() {
     queryFn: () => getAlert(selectedAlertId as string),
     enabled: selectedAlertId !== null,
   });
+  const selectedJobQuery = useQuery({
+    queryKey: ["job-detail", selectedJobId],
+    queryFn: () => getJobDetail(selectedJobId as string),
+    enabled: selectedJobId !== null,
+    refetchInterval: (query) => {
+      const job = query.state.data;
+      return job?.status === "queued" || job?.status === "running" ? 1500 : false;
+    },
+  });
 
   const jobs = jobsQuery.data ?? [];
   const pcaps = pcapsQuery.data ?? [];
   const alerts = alertsQuery.data ?? [];
   const selectedPcap = pcaps.find((pcap) => pcap.id === selectedPcapId) ?? pcaps[0] ?? null;
+
+  useEffect(() => {
+    if (!jobs.length) return;
+    if (!selectedJobId || !jobs.some((job) => job.id === selectedJobId)) {
+      setSelectedJobId(jobs[0].id);
+    }
+  }, [jobs, selectedJobId]);
 
   const uploadMutation = useMutation({
     mutationFn: uploadPcap,
@@ -86,6 +103,7 @@ function Dashboard() {
   const startMutation = useMutation({
     mutationFn: startAnalysis,
     onSuccess: (job) => {
+      setSelectedJobId(job.id);
       setNotice(`Analysis job ${job.status}`);
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
       void queryClient.invalidateQueries({ queryKey: ["metrics"] });
@@ -97,6 +115,7 @@ function Dashboard() {
   const liveMutation = useMutation({
     mutationFn: startLiveAnalysis,
     onSuccess: (job) => {
+      setSelectedJobId(job.id);
       setNotice(`Live capture job ${job.status}`);
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
       void queryClient.invalidateQueries({ queryKey: ["metrics"] });
@@ -106,6 +125,19 @@ function Dashboard() {
   });
 
   const summary = useMemo(() => buildSummary(metricsQuery.data, pcaps.length, alerts.length, jobs), [metricsQuery.data, pcaps.length, alerts.length, jobs]);
+  const isRefreshing =
+    pcapsQuery.isFetching || jobsQuery.isFetching || alertsQuery.isFetching || metricsQuery.isFetching || selectedAlertQuery.isFetching || selectedJobQuery.isFetching;
+
+  function refreshDashboard() {
+    void Promise.all([
+      pcapsQuery.refetch(),
+      jobsQuery.refetch(),
+      alertsQuery.refetch(),
+      metricsQuery.refetch(),
+      selectedAlertId ? selectedAlertQuery.refetch() : Promise.resolve(),
+      selectedJobId ? selectedJobQuery.refetch() : Promise.resolve(),
+    ]);
+  }
 
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -126,6 +158,9 @@ function Dashboard() {
           <p>{APP_SUBTITLE}</p>
         </div>
         <div className="topbar-actions">
+          <button className="icon-button" type="button" onClick={refreshDashboard} aria-label="Refresh dashboard" title="Refresh dashboard">
+            <RefreshCw className={isRefreshing ? "spin" : undefined} size={18} aria-hidden="true" />
+          </button>
           <button
             className="theme-toggle"
             type="button"
@@ -217,6 +252,7 @@ function Dashboard() {
               </label>
               <button
                 type="button"
+                aria-label="Start live Zeek capture"
                 disabled={liveMutation.isPending || !liveInterface.trim()}
                 onClick={() => liveMutation.mutate({ interface: liveInterface.trim(), duration_seconds: liveDuration })}
               >
@@ -230,7 +266,7 @@ function Dashboard() {
             <PanelHeader
               title="Recent PCAPs"
               action={
-                <button className="icon-button" type="button" onClick={() => void pcapsQuery.refetch()} aria-label="Refresh PCAPs">
+                <button className="icon-button" type="button" onClick={refreshDashboard} aria-label="Refresh PCAPs">
                   <RefreshCw size={18} aria-hidden="true" />
                 </button>
               }
@@ -260,7 +296,13 @@ function Dashboard() {
           <section className="panel">
             <PanelHeader title="Analysis Jobs" />
             <div className="job-list">
-              {jobs.length ? jobs.map((job) => <JobItem key={job.id} job={job} />) : <EmptyState text={jobsQuery.isLoading ? "Loading jobs" : "No analysis jobs recorded"} />}
+              {jobs.length ? (
+                jobs.map((job) => (
+                  <JobItem key={job.id} job={job} selected={selectedJobId === job.id} onSelect={() => setSelectedJobId(job.id)} />
+                ))
+              ) : (
+                <EmptyState text={jobsQuery.isLoading ? "Loading jobs" : "No analysis jobs recorded"} />
+              )}
             </div>
           </section>
         </div>
@@ -270,7 +312,7 @@ function Dashboard() {
             <PanelHeader
               title="Alerts"
               action={
-                <button className="icon-button" type="button" onClick={() => void alertsQuery.refetch()} aria-label="Refresh alerts">
+                <button className="icon-button" type="button" onClick={refreshDashboard} aria-label="Refresh alerts">
                   <RefreshCw size={18} aria-hidden="true" />
                 </button>
               }
@@ -303,6 +345,17 @@ function Dashboard() {
               <EmptyState text="Loading alert detail" />
             ) : (
               <EmptyState text="Select an alert" />
+            )}
+          </section>
+
+          <section className="panel detail-panel">
+            <PanelHeader title="Scan Detail" />
+            {selectedJobQuery.data ? (
+              <ScanDetail job={selectedJobQuery.data} />
+            ) : selectedJobQuery.isLoading ? (
+              <EmptyState text="Loading scan detail" />
+            ) : (
+              <EmptyState text="Select an analysis job" />
             )}
           </section>
         </div>
@@ -406,11 +459,11 @@ function ChartBar({ label, value, max, tone }: { label: string; value: number; m
   );
 }
 
-function JobItem({ job }: { job: AnalysisJob }) {
+function JobItem({ job, selected, onSelect }: { job: AnalysisJob; selected: boolean; onSelect: () => void }) {
   const errorSummary = job.error ? summarizeJobError(job.error) : null;
   const title = job.display_name || (job.input_kind === "live_zeek" ? `live:${job.input_location}` : "PCAP analysis");
   return (
-    <div className="job-item">
+    <button type="button" className={`job-item ${selected ? "selected" : ""}`} onClick={onSelect}>
       <StatusIcon status={job.status} />
       <div>
         <strong>{job.status}</strong>
@@ -418,7 +471,7 @@ function JobItem({ job }: { job: AnalysisJob }) {
         <small>{job.total_flows} flows / {job.total_records} records</small>
         {errorSummary ? <em title={job.error ?? undefined}>{errorSummary}</em> : null}
       </div>
-    </div>
+    </button>
   );
 }
 
@@ -493,7 +546,76 @@ function AlertDetail({ alert }: { alert: AlertRecord }) {
       </div>
       <div>
         <h3>Flow Evidence</h3>
-        <pre className="evidence-json">{JSON.stringify(alert.flow, null, 2)}</pre>
+        <pre className="evidence-json" aria-label="Alert flow evidence JSON">{JSON.stringify(alert.flow, null, 2)}</pre>
+      </div>
+      <div>
+        <h3>Anomaly Result</h3>
+        <pre className="evidence-json" aria-label="Alert anomaly result JSON">{JSON.stringify(alert.anomaly, null, 2)}</pre>
+      </div>
+    </div>
+  );
+}
+
+function ScanDetail({ job }: { job: JobDetail }) {
+  const detail = job.analysis_detail;
+  const logCounts = countZeekRecords(detail.zeek_records);
+  return (
+    <div className="detail-stack">
+      <div className="detail-head">
+        <StatusIcon status={job.status} />
+        <strong>{job.display_name || job.input_location || job.id}</strong>
+      </div>
+      <dl className="evidence-grid">
+        <div>
+          <dt>Status</dt>
+          <dd>{job.status}</dd>
+        </div>
+        <div>
+          <dt>Input</dt>
+          <dd>{job.input_kind ?? "pcap"}</dd>
+        </div>
+        <div>
+          <dt>Records</dt>
+          <dd>{job.total_records}</dd>
+        </div>
+        <div>
+          <dt>Flows</dt>
+          <dd>{job.total_flows}</dd>
+        </div>
+        <div>
+          <dt>Alerts</dt>
+          <dd>{job.alerts.length}</dd>
+        </div>
+        <div>
+          <dt>Zeek Logs</dt>
+          <dd>{detail.zeek_logs.length}</dd>
+        </div>
+      </dl>
+      {job.error ? (
+        <div>
+          <h3>Job Error</h3>
+          <pre className="evidence-json danger-block" aria-label="Job error detail">{job.error}</pre>
+        </div>
+      ) : null}
+      <div>
+        <h3>Zeek Record Counts</h3>
+        <pre className="evidence-json" aria-label="Zeek record counts JSON">{JSON.stringify(logCounts, null, 2)}</pre>
+      </div>
+      <div>
+        <h3>Raw Zeek Records</h3>
+        <pre className="evidence-json" aria-label="Raw Zeek records JSON">{JSON.stringify(detail.zeek_records, null, 2)}</pre>
+      </div>
+      <div>
+        <h3>Flow Features</h3>
+        <pre className="evidence-json" aria-label="Flow features JSON">{JSON.stringify(detail.flow_features, null, 2)}</pre>
+      </div>
+      <div>
+        <h3>Host Window Features</h3>
+        <pre className="evidence-json" aria-label="Host window features JSON">{JSON.stringify(detail.host_window_features, null, 2)}</pre>
+      </div>
+      <div>
+        <h3>Stored Alerts</h3>
+        <pre className="evidence-json" aria-label="Stored alerts JSON">{JSON.stringify(job.alerts, null, 2)}</pre>
       </div>
     </div>
   );
@@ -520,6 +642,13 @@ function countBySeverity(alerts: AlertRecord[]): Record<Severity, number> {
     },
     { low: 0, medium: 0, high: 0, critical: 0 } satisfies Record<Severity, number>,
   );
+}
+
+function countZeekRecords(records: JobDetail["analysis_detail"]["zeek_records"]) {
+  return records.reduce<Record<string, number>>((counts, record) => {
+    counts[record.log_type] = (counts[record.log_type] ?? 0) + 1;
+    return counts;
+  }, {});
 }
 
 function summarizeJobError(error: string) {

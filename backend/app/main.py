@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -110,17 +110,23 @@ def get_pcap(pcap_id: str) -> dict:
 
 
 @app.post("/analysis/live/start")
-def start_live_analysis(payload: LiveAnalysisRequest) -> dict:
+def start_live_analysis(payload: LiveAnalysisRequest, background_tasks: BackgroundTasks) -> dict:
     try:
-        return get_job_service().start_live_analysis(payload.interface, duration_seconds=payload.duration_seconds)
+        service = get_job_service()
+        job = service.start_live_analysis(payload.interface, duration_seconds=payload.duration_seconds, run_inline=False)
+        _schedule_inline_job(background_tasks, service, job)
+        return job
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/analysis/{pcap_id}/start")
-def start_analysis(pcap_id: str) -> dict:
+def start_analysis(pcap_id: str, background_tasks: BackgroundTasks) -> dict:
     try:
-        return get_job_service().start_pcap_analysis(pcap_id)
+        service = get_job_service()
+        job = service.start_pcap_analysis(pcap_id, run_inline=False)
+        _schedule_inline_job(background_tasks, service, job)
+        return job
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -137,6 +143,14 @@ def list_jobs(
 def get_job(job_id: str) -> dict:
     try:
         return get_store().get_job(job_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/analysis/jobs/{job_id}/detail")
+def get_job_detail(job_id: str) -> dict:
+    try:
+        return get_store().get_job_detail(job_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -160,3 +174,8 @@ def get_alert(alert_id: str) -> dict:
 @app.get("/metrics/summary")
 def metrics_summary() -> dict:
     return get_store().metrics_summary()
+
+
+def _schedule_inline_job(background_tasks: BackgroundTasks, service: AnalysisJobService, job: dict) -> None:
+    if "queue_job_id" not in job:
+        background_tasks.add_task(service.execute_job, job["id"])

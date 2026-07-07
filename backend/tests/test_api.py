@@ -135,7 +135,7 @@ def test_upload_list_start_job_and_list_alerts(tmp_path) -> None:
 
     job = client.post(f"/analysis/{pcap_id}/start")
     assert job.status_code == 200
-    assert job.json()["status"] == "completed"
+    assert job.json()["status"] == "queued"
 
     alerts = client.get("/alerts")
     assert alerts.status_code == 200
@@ -144,6 +144,10 @@ def test_upload_list_start_job_and_list_alerts(tmp_path) -> None:
     jobs = client.get("/analysis/jobs?limit=10")
     assert jobs.status_code == 200
     assert jobs.json()[0]["status"] == "completed"
+
+    detail = client.get(f"/analysis/jobs/{job.json()['id']}/detail")
+    assert detail.status_code == 200
+    assert detail.json()["analysis_detail"]["alert_count"] == 1
 
     metrics = client.get("/metrics/summary")
     assert metrics.status_code == 200
@@ -158,9 +162,13 @@ def test_start_live_analysis_endpoint_uses_live_job_service(tmp_path) -> None:
     store = SQLiteStore(tmp_path / "api.sqlite3")
 
     class FakeJobService:
-        def start_live_analysis(self, interface: str, duration_seconds: int = 60):
+        def __init__(self) -> None:
+            self.executed: list[str] = []
+
+        def start_live_analysis(self, interface: str, duration_seconds: int = 60, *, run_inline: bool = True):
             assert interface == "en0"
             assert duration_seconds == 5
+            assert run_inline is False
             return {
                 "id": "job-live",
                 "pcap_id": None,
@@ -176,8 +184,13 @@ def test_start_live_analysis_endpoint_uses_live_job_service(tmp_path) -> None:
                 "updated_at": "2026-07-07T00:00:00Z",
             }
 
+        def execute_job(self, job_id: str):
+            self.executed.append(job_id)
+            return {"id": job_id, "status": "completed"}
+
     app.state.store = store
-    app.state.job_service = FakeJobService()
+    fake_service = FakeJobService()
+    app.state.job_service = fake_service
     client = TestClient(app)
 
     response = client.post("/analysis/live/start", json={"interface": "en0", "duration_seconds": 5})
@@ -185,6 +198,7 @@ def test_start_live_analysis_endpoint_uses_live_job_service(tmp_path) -> None:
     assert response.status_code == 200
     assert response.json()["input_kind"] == "live_zeek"
     assert response.json()["input_metadata"]["duration_seconds"] == 5
+    assert fake_service.executed == ["job-live"]
 
     del app.state.store
     del app.state.job_service

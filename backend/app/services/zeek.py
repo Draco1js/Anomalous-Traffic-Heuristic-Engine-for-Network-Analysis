@@ -72,11 +72,12 @@ class ZeekRunner:
                 raise RuntimeError(f"Zeek live capture did not stop cleanly on {options.interface}") from exc
         else:
             if process.returncode not in (0, None):
-                raise subprocess.CalledProcessError(
-                    process.returncode,
-                    [zeek, "-i", options.interface, "LogAscii::use_json=T"],
-                    output=stdout,
-                    stderr=stderr,
+                detail = (stderr or stdout or "").strip()
+                message = f"Zeek live capture failed on interface {options.interface}"
+                if detail:
+                    message = f"{message}: {detail}"
+                raise RuntimeError(
+                    f"{message}. Verify the interface exists and that the backend has packet-capture permissions."
                 )
         return _existing_logs(output_dir)
 
