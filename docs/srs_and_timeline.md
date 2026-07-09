@@ -4,18 +4,14 @@
 
 The runtime product name must be configurable instead of hard-coded.
 
-Default name: `CLOVE`
+Default name: `A.T.H.E.N.A.`
 
-Supported candidate names:
-
-1. `CLOVE`: Cyber Log Observation & Vector Engine
-2. `OMEN`: Operational Monitoring & Event Notifier
-3. `ATHENA`: Anomalous Traffic Heuristic Engine for Network Analysis
+Expanded name: Anomalous Traffic Heuristic Engine for Network Analysis.
 
 Configuration:
 
-1. Backend API title uses `APP_NAME`, defaulting to `CLOVE`.
-2. Frontend UI uses `VITE_APP_NAME`, defaulting to `CLOVE`.
+1. Backend API title uses `APP_NAME`, defaulting to `A.T.H.E.N.A.`.
+2. Frontend UI uses `VITE_APP_NAME`, defaulting to `A.T.H.E.N.A.`.
 3. Frontend subtitle uses `VITE_APP_SUBTITLE`, defaulting to `Network operations dashboard`.
 
 ## Project Description

@@ -1,6 +1,6 @@
 # AI Anomaly Detection Engine
 
-Network-level anomaly detection product built around PCAP ingestion, Zeek log extraction, feature engineering, anomaly scoring, Gemini explanations, and a browser dashboard. The default runtime product name is `CLOVE`, but it is configurable.
+Network-level anomaly detection product built around PCAP ingestion, Zeek log extraction, feature engineering, anomaly scoring, Gemini explanations, and a browser dashboard. The default runtime product name is `A.T.H.E.N.A.`, but it is configurable.
 
 The first complete implementation targets repeatable PCAP analysis. The input layer also supports bounded live Zeek interface captures at the runner level, while continuous live monitoring jobs remain a planned orchestration layer.
 
@@ -44,10 +44,12 @@ GET  /health
 POST /pcaps/upload
 GET  /pcaps
 GET  /pcaps/{pcap_id}
-POST /analysis/live/start
+GET  /analysis/live-zeek/interfaces
+POST /analysis/live-zeek/start
 POST /analysis/{pcap_id}/start
 GET  /analysis/jobs
 GET  /analysis/jobs/{job_id}
+GET  /analysis/jobs/{job_id}/detail
 GET  /alerts
 GET  /alerts/{alert_id}
 GET  /metrics/summary
@@ -115,9 +117,11 @@ The dashboard is served on `http://localhost:5173`, and the backend API is avail
 Bounded live captures can be started through the dashboard or API:
 
 ```bash
-curl -X POST http://localhost:8000/analysis/live/start \
+curl http://localhost:8000/analysis/live-zeek/interfaces
+
+curl -X POST http://localhost:8000/analysis/live-zeek/start \
   -H "Content-Type: application/json" \
-  -d '{"interface":"en0","duration_seconds":60}'
+  -d '{"interface":"eth0","duration_seconds":60}'
 ```
 
 Run the Docker demo E2E test against the Compose stack with:

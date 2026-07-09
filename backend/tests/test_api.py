@@ -15,6 +15,18 @@ def test_health_endpoint() -> None:
     assert response.json() == {"status": "ok"}
 
 
+def test_live_interface_endpoint_reports_runtime_interfaces(monkeypatch) -> None:
+    from backend.app import main
+
+    monkeypatch.setattr(main, "list_capture_interfaces", lambda: ["eth0", "lo"])
+    client = TestClient(app)
+
+    response = client.get("/analysis/live-zeek/interfaces")
+
+    assert response.status_code == 200
+    assert response.json() == {"interfaces": ["eth0", "lo"]}
+
+
 def test_upload_rejects_non_pcap() -> None:
     client = TestClient(app)
 

@@ -153,6 +153,7 @@ describe("App", () => {
         if (url === "/alerts?limit=50") return jsonResponse(alerts);
         if (url === "/analysis/jobs?limit=50") return jsonResponse(failedJobs);
         if (url === "/metrics/summary") return jsonResponse(metrics);
+        if (url === "/analysis/live-zeek/interfaces") return jsonResponse({ interfaces: ["eth0", "lo"] });
         if (url === "/alerts/alert-1") return jsonResponse(alerts[0]);
         if (url === "/analysis/jobs/job-1/detail") return jsonResponse(jobDetail);
         if (url === "/analysis/jobs/job-2/detail") {
@@ -179,9 +180,9 @@ describe("App", () => {
             id: "job-live",
             pcap_id: null,
             input_kind: "live_zeek",
-            input_location: "en0",
-            display_name: "live:en0",
-            input_metadata: { interface: "en0", duration_seconds: 5 },
+            input_location: "eth0",
+            display_name: "live:eth0",
+            input_metadata: { interface: "eth0", duration_seconds: 5 },
             status: "queued",
             error: null,
             total_records: 0,
@@ -216,7 +217,7 @@ describe("App", () => {
   test("renders dashboard data from the API", async () => {
     render(<App />);
 
-    expect(await screen.findByText("CLOVE")).toBeInTheDocument();
+    expect(await screen.findByText("A.T.H.E.N.A.")).toBeInTheDocument();
     expect((await screen.findAllByText("traffic.pcap")).length).toBeGreaterThan(0);
     expect(await screen.findByText("10.0.0.5 -> 203.0.113.10")).toBeInTheDocument();
     expect(screen.getByText("Critical")).toBeInTheDocument();
@@ -246,6 +247,10 @@ describe("App", () => {
     expect(within(screen.getByLabelText("Flow features JSON")).getByText(/"flow_id": "C1"/)).toBeInTheDocument();
     expect(screen.getByText("Host Window Features")).toBeInTheDocument();
     expect(within(screen.getByLabelText("Host window features JSON")).getByText(/"unique_destination_port_count": 3/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Alerts" }).compareDocumentPosition(screen.getByRole("heading", { name: "Raw Zeek Records" }))
+      & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   test("refresh dashboard refetches the dashboard and selected detail queries", async () => {
@@ -280,7 +285,7 @@ describe("App", () => {
     const fetchMock = vi.mocked(fetch);
     render(<App />);
 
-    fireEvent.change(await screen.findByDisplayValue("en0"), { target: { value: "en0" } });
+    fireEvent.change(await screen.findByDisplayValue("eth0"), { target: { value: "eth0" } });
     fireEvent.change(screen.getByDisplayValue("60"), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: "Start live Zeek capture" }));
 
@@ -289,7 +294,7 @@ describe("App", () => {
       "/analysis/live-zeek/start",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ interface: "en0", duration_seconds: 5 }),
+        body: JSON.stringify({ interface: "eth0", duration_seconds: 5 }),
       }),
     );
   });

@@ -4,7 +4,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        VITE_APP_NAME: ${VITE_APP_NAME:-CLOVE}
+        VITE_APP_NAME: ${VITE_APP_NAME:-A.T.H.E.N.A.}
         VITE_APP_SUBTITLE: ${VITE_APP_SUBTITLE:-Network operations dashboard}
     ports:
       - "5173:80"
@@ -24,7 +24,7 @@ services:
       DB_POOL_SIZE: "10"
       DB_MAX_OVERFLOW: "20"
       ANALYSIS_QUEUE_MODE: redis
-      APP_NAME: ${APP_NAME:-CLOVE}
+      APP_NAME: ${APP_NAME:-A.T.H.E.N.A.}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       LLM_ENABLED: ${LLM_ENABLED:-true}
@@ -50,7 +50,7 @@ services:
       DB_POOL_SIZE: "10"
       DB_MAX_OVERFLOW: "20"
       ANALYSIS_QUEUE_MODE: redis
-      APP_NAME: ${APP_NAME:-CLOVE}
+      APP_NAME: ${APP_NAME:-A.T.H.E.N.A.}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       LLM_ENABLED: ${LLM_ENABLED:-true}

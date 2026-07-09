@@ -1,4 +1,4 @@
-import type { AlertRecord, AnalysisJob, JobDetail, LiveAnalysisRequest, MetricsSummary, PcapRecord } from "../types";
+import type { AlertRecord, AnalysisJob, CaptureInterfaces, JobDetail, LiveAnalysisRequest, MetricsSummary, PcapRecord } from "../types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -42,6 +42,10 @@ export function startLiveAnalysis(payload: LiveAnalysisRequest): Promise<Analysi
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+}
+
+export function listCaptureInterfaces(): Promise<CaptureInterfaces> {
+  return request<CaptureInterfaces>("/analysis/live-zeek/interfaces");
 }
 
 export function getJob(jobId: string): Promise<AnalysisJob> {

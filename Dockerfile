@@ -12,12 +12,14 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml README.md alembic.ini ./
+RUN mkdir -p backend/app ml llm \
+    && touch backend/app/__init__.py ml/__init__.py llm/__init__.py
+RUN python3 -m venv /opt/venv \
+    && pip install --no-cache-dir -e ".[llm]"
+
 COPY backend ./backend
 COPY ml ./ml
 COPY llm ./llm
-
-RUN python3 -m venv /opt/venv \
-    && pip install --no-cache-dir -e ".[llm]"
 
 EXPOSE 8000
 

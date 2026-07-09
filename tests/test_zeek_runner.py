@@ -3,7 +3,25 @@ from pathlib import Path
 import pytest
 
 from backend.app.schemas.network import NetworkInput
-from backend.app.services.zeek import ZeekRunner
+from backend.app.services.zeek import ZeekRunner, list_capture_interfaces
+
+
+def test_capture_interfaces_are_filtered_and_loopback_is_last(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "backend.app.services.zeek.socket.if_nameindex",
+        lambda: [(1, "lo"), (2, "eth0"), (3, "bad interface"), (4, "zt0"), (5, "erspan0")],
+    )
+
+    assert list_capture_interfaces() == ["eth0", "erspan0", "zt0", "lo"]
+
+
+def test_capture_interface_discovery_handles_os_errors(monkeypatch) -> None:
+    def fail():
+        raise OSError("interface discovery failed")
+
+    monkeypatch.setattr("backend.app.services.zeek.socket.if_nameindex", fail)
+
+    assert list_capture_interfaces() == []
 
 
 def test_zeek_runner_runs_bounded_live_capture(monkeypatch, tmp_path: Path) -> None:

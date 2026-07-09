@@ -21,6 +21,9 @@ def test_docker_compose_can_analyze_sample_pcap() -> None:
     with httpx.Client(timeout=10.0) as client:
         assert client.get(f"{BACKEND_URL}/health").json() == {"status": "ok"}
         assert client.get(f"{FRONTEND_URL}/health").json() == {"status": "ok"}
+        interfaces = client.get(f"{FRONTEND_URL}/analysis/live-zeek/interfaces")
+        interfaces.raise_for_status()
+        assert interfaces.json()["interfaces"]
 
         with FIXTURE.open("rb") as handle:
             upload = client.post(

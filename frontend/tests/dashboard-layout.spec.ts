@@ -12,6 +12,7 @@ test.beforeEach(async ({ page }) => {
     });
   });
   await page.route("**/alerts?limit=50", async (route) => route.fulfill({ json: [] }));
+  await page.route("**/analysis/live-zeek/interfaces", async (route) => route.fulfill({ json: { interfaces: ["eth0", "lo"] } }));
   await page.route("**/metrics/summary", async (route) => {
     await route.fulfill({ json: { pcaps: 2, jobs: 2, active_jobs: 0, failed_jobs: 1, alerts: 0, critical_alerts: 0 } });
   });
@@ -46,7 +47,7 @@ test.beforeEach(async ({ page }) => {
 test("dashboard stays responsive and avoids raw command overflow", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: "CLOVE" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "A.T.H.E.N.A." })).toBeVisible();
   await expect(page.getByText("Zeek could not parse this capture")).toBeVisible();
   await expect(page.getByText("/usr/local/zeek")).toHaveCount(0);
 

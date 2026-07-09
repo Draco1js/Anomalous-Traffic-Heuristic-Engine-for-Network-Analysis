@@ -2,7 +2,7 @@
 
 ## Objective
 
-Deliver a browser-based network anomaly detection product, currently defaulting to `CLOVE`, that accepts PCAP files first, extracts Zeek logs, builds flow-level features, scores anomalies, explains alerts with Gemini or a local fallback, and leaves a clear extension point for live Zeek monitoring.
+Deliver a browser-based network anomaly detection product, currently defaulting to `A.T.H.E.N.A.`, that accepts PCAP files first, extracts Zeek logs, builds flow-level features, scores anomalies, explains alerts with Gemini or a local fallback, and leaves a clear extension point for live Zeek monitoring.
 
 ## Current Implementation Baseline
 

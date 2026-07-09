@@ -29,6 +29,10 @@ export interface LiveAnalysisRequest {
   duration_seconds: number;
 }
 
+export interface CaptureInterfaces {
+  interfaces: string[];
+}
+
 export interface MetricsSummary {
   pcaps: number;
   jobs: number;

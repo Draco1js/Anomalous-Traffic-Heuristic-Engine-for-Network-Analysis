@@ -66,7 +66,8 @@ body {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
@@ -396,7 +397,8 @@ button:hover:not(:disabled) {
 }
 
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible {
   outline: 2px solid var(--accent-strong);
   outline-offset: 2px;
 }
@@ -443,7 +445,8 @@ button:disabled {
   font-weight: 800;
 }
 
-.live-controls input {
+.live-controls input,
+.live-controls select {
   width: 100%;
   min-height: 38px;
   padding: 0 10px;

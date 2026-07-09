@@ -16,7 +16,18 @@ import {
   UploadCloud,
   XCircle,
 } from "lucide-react";
-import { getAlert, getJobDetail, getMetricsSummary, listAlerts, listJobs, listPcaps, startAnalysis, startLiveAnalysis, uploadPcap } from "./api/client";
+import {
+  getAlert,
+  getJobDetail,
+  getMetricsSummary,
+  listAlerts,
+  listCaptureInterfaces,
+  listJobs,
+  listPcaps,
+  startAnalysis,
+  startLiveAnalysis,
+  uploadPcap,
+} from "./api/client";
 import { APP_NAME, APP_SUBTITLE } from "./config";
 import type { AlertRecord, AnalysisJob, JobDetail, JobStatus, MetricsSummary, Severity } from "./types";
 import "./style.css";
@@ -39,7 +50,7 @@ function Dashboard() {
   const [selectedAlertId, setSelectedAlertId] = useState<string | null>(null);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [liveInterface, setLiveInterface] = useState("en0");
+  const [liveInterface, setLiveInterface] = useState("");
   const [liveDuration, setLiveDuration] = useState(60);
   const [theme, setTheme] = useState<Theme>(() => initialTheme());
 
@@ -63,6 +74,7 @@ function Dashboard() {
   });
   const alertsQuery = useQuery({ queryKey: ["alerts"], queryFn: listAlerts, refetchInterval: 5000 });
   const metricsQuery = useQuery({ queryKey: ["metrics"], queryFn: getMetricsSummary, refetchInterval: 5000 });
+  const interfacesQuery = useQuery({ queryKey: ["capture-interfaces"], queryFn: listCaptureInterfaces });
   const selectedAlertQuery = useQuery({
     queryKey: ["alert", selectedAlertId],
     queryFn: () => getAlert(selectedAlertId as string),
@@ -81,7 +93,14 @@ function Dashboard() {
   const jobs = jobsQuery.data ?? [];
   const pcaps = pcapsQuery.data ?? [];
   const alerts = alertsQuery.data ?? [];
+  const captureInterfaces = interfacesQuery.data?.interfaces ?? [];
   const selectedPcap = pcaps.find((pcap) => pcap.id === selectedPcapId) ?? pcaps[0] ?? null;
+
+  useEffect(() => {
+    if (captureInterfaces.length && !captureInterfaces.includes(liveInterface)) {
+      setLiveInterface(captureInterfaces[0]);
+    }
+  }, [captureInterfaces, liveInterface]);
 
   useEffect(() => {
     if (!jobs.length) return;
@@ -134,6 +153,7 @@ function Dashboard() {
       jobsQuery.refetch(),
       alertsQuery.refetch(),
       metricsQuery.refetch(),
+      interfacesQuery.refetch(),
       selectedAlertId ? selectedAlertQuery.refetch() : Promise.resolve(),
       selectedJobId ? selectedJobQuery.refetch() : Promise.resolve(),
     ]);
@@ -238,7 +258,19 @@ function Dashboard() {
             <div className="live-controls">
               <label>
                 <span>Interface</span>
-                <input value={liveInterface} maxLength={64} onChange={(event) => setLiveInterface(event.target.value)} />
+                <select
+                  value={liveInterface}
+                  disabled={interfacesQuery.isLoading || captureInterfaces.length === 0}
+                  onChange={(event) => setLiveInterface(event.target.value)}
+                >
+                  {captureInterfaces.length ? (
+                    captureInterfaces.map((interfaceName) => (
+                      <option key={interfaceName} value={interfaceName}>{interfaceName}</option>
+                    ))
+                  ) : (
+                    <option value="">{interfacesQuery.isLoading ? "Loading interfaces" : "No interfaces available"}</option>
+                  )}
+                </select>
               </label>
               <label>
                 <span>Seconds</span>
@@ -308,19 +340,6 @@ function Dashboard() {
         </div>
 
         <div className="secondary-column">
-          <section className="panel detail-panel">
-            <PanelHeader title="Scan Detail" />
-            {selectedJobQuery.data ? (
-              <ScanDetail job={selectedJobQuery.data} />
-            ) : selectedJobQuery.isLoading ? (
-              <EmptyState text="Loading scan detail" />
-            ) : selectedJobQuery.isError ? (
-              <EmptyState text={`Scan detail unavailable: ${errorMessage(selectedJobQuery.error)}`} />
-            ) : (
-              <EmptyState text="Select an analysis job" />
-            )}
-          </section>
-
           <section className="panel alerts-panel">
             <PanelHeader
               title="Alerts"
@@ -358,6 +377,19 @@ function Dashboard() {
               <EmptyState text="Loading alert detail" />
             ) : (
               <EmptyState text="Select an alert" />
+            )}
+          </section>
+
+          <section className="panel detail-panel">
+            <PanelHeader title="Scan Detail" />
+            {selectedJobQuery.data ? (
+              <ScanDetail job={selectedJobQuery.data} />
+            ) : selectedJobQuery.isLoading ? (
+              <EmptyState text="Loading scan detail" />
+            ) : selectedJobQuery.isError ? (
+              <EmptyState text={`Scan detail unavailable: ${errorMessage(selectedJobQuery.error)}`} />
+            ) : (
+              <EmptyState text="Select an analysis job" />
             )}
           </section>
         </div>
@@ -600,6 +632,10 @@ function ScanDetail({ job }: { job: JobDetail }) {
         </div>
       ) : null}
       <div>
+        <h3>Stored Alerts</h3>
+        <pre className="evidence-json" aria-label="Stored alerts JSON">{JSON.stringify(job.alerts, null, 2)}</pre>
+      </div>
+      <div>
         <h3>Zeek Record Counts</h3>
         <pre className="evidence-json" aria-label="Zeek record counts JSON">{JSON.stringify(logCounts, null, 2)}</pre>
       </div>
@@ -614,10 +650,6 @@ function ScanDetail({ job }: { job: JobDetail }) {
       <div>
         <h3>Host Window Features</h3>
         <pre className="evidence-json" aria-label="Host window features JSON">{JSON.stringify(detail.host_window_features, null, 2)}</pre>
-      </div>
-      <div>
-        <h3>Stored Alerts</h3>
-        <pre className="evidence-json" aria-label="Stored alerts JSON">{JSON.stringify(job.alerts, null, 2)}</pre>
       </div>
     </div>
   );

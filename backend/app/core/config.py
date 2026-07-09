@@ -4,7 +4,7 @@ import os
 
 
 def app_name() -> str:
-    return os.getenv("APP_NAME", "CLOVE")
+    return os.getenv("APP_NAME", "A.T.H.E.N.A.")
 
 
 def database_url() -> str | None:

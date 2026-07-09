@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import socket
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,6 +20,22 @@ SAFE_INTERFACE_PATTERN = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 
 class ZeekUnavailableError(RuntimeError):
     pass
+
+
+def list_capture_interfaces() -> list[str]:
+    try:
+        interfaces = {name for _, name in socket.if_nameindex() if SAFE_INTERFACE_PATTERN.fullmatch(name)}
+    except OSError:
+        return []
+    return sorted(interfaces, key=_interface_sort_key)
+
+
+def _interface_sort_key(name: str) -> tuple[int, str]:
+    if name in {"lo", "lo0"}:
+        return 2, name
+    if re.match(r"^(en|eth|wl)", name):
+        return 0, name
+    return 1, name
 
 
 class ZeekRunner:

@@ -13,6 +13,7 @@ from backend.app.core.config import app_name, cors_origins, max_upload_bytes, qu
 from backend.app.database.factory import create_store
 from backend.app.services.jobs import AnalysisJobService
 from backend.app.services.queue import RQAnalysisQueue
+from backend.app.services.zeek import list_capture_interfaces
 
 
 app = FastAPI(title=app_name(), version="0.1.0")
@@ -117,10 +118,13 @@ def start_live_zeek_analysis(payload: LiveAnalysisRequest, background_tasks: Bac
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@app.get("/analysis/live-zeek/interfaces")
+def get_live_zeek_interfaces() -> dict[str, list[str]]:
+    return {"interfaces": list_capture_interfaces()}
+
+
 @app.post("/analysis/{pcap_id}/start")
 def start_analysis(pcap_id: str, background_tasks: BackgroundTasks) -> dict:
-    if pcap_id == "live":
-        raise HTTPException(status_code=400, detail="Use /analysis/live-zeek/start for live Zeek capture")
     try:
         service = get_job_service()
         job = service.start_pcap_analysis(pcap_id, run_inline=False)
