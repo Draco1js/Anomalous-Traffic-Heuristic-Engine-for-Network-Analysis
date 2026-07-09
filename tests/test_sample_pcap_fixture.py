@@ -55,3 +55,4 @@ def test_supplied_pcap_fixtures_produce_expected_zeek_records(
     else:
         assert flow_features == []
         assert host_window_features == []
+        assert records[0].fields["name"] == "ip_hdr_len_zero"

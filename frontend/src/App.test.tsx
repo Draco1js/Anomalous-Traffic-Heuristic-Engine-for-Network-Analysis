@@ -118,6 +118,15 @@ const jobDetail = {
           query: "example.test",
         },
       },
+      {
+        log_type: "weird",
+        fields: {
+          ts: 0.5,
+          name: "ip_hdr_len_zero",
+          source: "IP",
+          notice: false,
+        },
+      },
     ],
     flow_features: [alerts[0].flow],
     host_window_features: [
@@ -247,6 +256,8 @@ describe("App", () => {
     expect(within(screen.getByLabelText("Flow features JSON")).getByText(/"flow_id": "C1"/)).toBeInTheDocument();
     expect(screen.getByText("Host Window Features")).toBeInTheDocument();
     expect(within(screen.getByLabelText("Host window features JSON")).getByText(/"unique_destination_port_count": 3/)).toBeInTheDocument();
+    expect(screen.getByText("ip_hdr_len_zero")).toBeInTheDocument();
+    expect(screen.getByText(/notice not raised/)).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "Alerts" }).compareDocumentPosition(screen.getByRole("heading", { name: "Raw Zeek Records" }))
       & Node.DOCUMENT_POSITION_FOLLOWING,

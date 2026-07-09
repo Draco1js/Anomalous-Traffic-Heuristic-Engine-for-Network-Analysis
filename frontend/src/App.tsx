@@ -593,6 +593,7 @@ function AlertDetail({ alert }: { alert: AlertRecord }) {
 function ScanDetail({ job }: { job: JobDetail }) {
   const detail = job.analysis_detail;
   const logCounts = countZeekRecords(detail.zeek_records);
+  const zeekFindings = detail.zeek_records.filter((record) => record.log_type === "weird");
   return (
     <div className="detail-stack">
       <div className="detail-head">
@@ -624,11 +625,34 @@ function ScanDetail({ job }: { job: JobDetail }) {
           <dt>Zeek Logs</dt>
           <dd>{detail.zeek_logs.length}</dd>
         </div>
+        <div>
+          <dt>Zeek Findings</dt>
+          <dd>{zeekFindings.length}</dd>
+        </div>
       </dl>
       {job.error ? (
         <div>
           <h3>Job Error</h3>
           <pre className="evidence-json danger-block" aria-label="Job error detail">{job.error}</pre>
+        </div>
+      ) : null}
+      {zeekFindings.length ? (
+        <div className="finding-block">
+          <h3>Zeek Findings</h3>
+          <ul className="finding-list">
+            {zeekFindings.map((record, index) => (
+              <li key={`${String(record.fields.ts ?? "unknown")}-${String(record.fields.name ?? index)}`}>
+                <strong>{String(record.fields.name ?? "unnamed_weird_event")}</strong>
+                <span>
+                  {String(record.fields.source ?? "unknown source")}
+                  {" · "}
+                  {formatZeekTimestamp(record.fields.ts)}
+                  {" · "}
+                  notice {record.fields.notice === true ? "raised" : "not raised"}
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
       <div>
@@ -683,6 +707,11 @@ function countZeekRecords(records: JobDetail["analysis_detail"]["zeek_records"])
     counts[record.log_type] = (counts[record.log_type] ?? 0) + 1;
     return counts;
   }, {});
+}
+
+function formatZeekTimestamp(value: unknown) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "unknown time";
+  return formatDate(new Date(value * 1000).toISOString());
 }
 
 function summarizeJobError(error: string) {

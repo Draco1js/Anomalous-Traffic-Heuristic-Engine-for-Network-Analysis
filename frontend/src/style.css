@@ -626,9 +626,44 @@ small {
 
 .evidence-grid div,
 .explanation,
-.evidence-json {
+.evidence-json,
+.finding-block {
   border: 1px solid var(--border-soft);
   background: var(--surface-subtle);
+}
+
+.finding-block {
+  padding: 12px;
+  border-color: color-mix(in srgb, var(--warning) 50%, var(--border));
+  border-radius: 6px;
+  background: var(--warning-soft);
+}
+
+.finding-block h3 {
+  color: var(--warning);
+}
+
+.finding-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.finding-list li {
+  display: grid;
+  gap: 3px;
+}
+
+.finding-list strong {
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.finding-list span {
+  color: var(--muted-strong);
+  font-size: 12px;
 }
 
 .danger-block {

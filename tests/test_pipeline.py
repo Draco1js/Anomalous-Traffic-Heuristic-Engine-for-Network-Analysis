@@ -108,6 +108,30 @@ def test_analyze_input_dns_only_pcap_does_not_crash(tmp_path: Path) -> None:
     assert report.alerts[0].flow.dns_query_count == 1
 
 
+def test_analyze_input_preserves_weird_only_packet_finding_without_fabricating_flow(tmp_path: Path) -> None:
+    pcap = tmp_path / "bogus-header.pcap"
+    pcap.write_bytes(b"pcap")
+    weird_log = tmp_path / "weird.log"
+    weird_log.write_text(
+        '{"ts":1622130530.134967,"name":"ip_hdr_len_zero","source":"IP","notice":false}\n',
+        encoding="utf-8",
+    )
+    model = FakeHostWindowModel()
+
+    report = analyze_input(
+        PcapInputSource(pcap),
+        runner=FakeRunner(weird_log),
+        model=model,
+        explainer=FakeExplainer(),
+    )
+
+    assert report.total_records == 1
+    assert report.total_flows == 0
+    assert report.zeek_records[0].fields["name"] == "ip_hdr_len_zero"
+    assert model.seen == []
+    assert report.alerts == ()
+
+
 def test_analyze_input_accepts_live_zeek_source_contract(tmp_path: Path) -> None:
     conn_log = tmp_path / "conn.log"
     conn_log.write_text(
