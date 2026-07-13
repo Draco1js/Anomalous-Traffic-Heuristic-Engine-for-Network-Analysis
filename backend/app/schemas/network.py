@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict
 InputKind = Literal["pcap", "live_zeek"]
 JobStatus = Literal["queued", "running", "completed", "failed"]
 Severity = Literal["low", "medium", "high", "critical"]
+FindingSeverity = Literal["informational", "warning"]
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,18 @@ class NetworkInput:
 class ZeekRecord:
     log_type: str
     fields: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ZeekFinding:
+    log_type: str
+    name: str
+    source: str
+    timestamp: float | None
+    uid: str | None
+    notice: bool
+    severity: FindingSeverity
+    record: ZeekRecord
 
 
 @dataclass(frozen=True)
@@ -139,5 +152,6 @@ class AnalysisReport:
     alerts: tuple[Alert, ...]
     zeek_logs: tuple[str, ...] = ()
     zeek_records: tuple[ZeekRecord, ...] = ()
+    zeek_findings: tuple[ZeekFinding, ...] = ()
     flow_features: tuple[FlowFeature, ...] = ()
     host_window_features: tuple[HostWindowFeature, ...] = ()

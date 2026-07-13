@@ -1,5 +1,6 @@
 export type JobStatus = "queued" | "running" | "completed" | "failed";
 export type Severity = "low" | "medium" | "high" | "critical";
+export type FindingSeverity = "informational" | "warning";
 
 export interface PcapRecord {
   id: string;
@@ -40,6 +41,7 @@ export interface MetricsSummary {
   failed_jobs: number;
   alerts: number;
   critical_alerts: number;
+  zeek_findings: number;
 }
 
 export interface FlowEvidence {
@@ -71,6 +73,20 @@ export interface ZeekRecord {
   fields: Record<string, unknown>;
 }
 
+export interface ZeekFinding {
+  id: string;
+  job_id: string;
+  log_type: string;
+  name: string;
+  source: string;
+  timestamp: number | null;
+  uid: string | null;
+  notice: boolean;
+  severity: FindingSeverity;
+  record: ZeekRecord;
+  created_at: string;
+}
+
 export interface AnalysisDetail {
   input: {
     kind: string;
@@ -80,9 +96,11 @@ export interface AnalysisDetail {
   } | null;
   zeek_logs: string[];
   zeek_records: ZeekRecord[];
+  zeek_findings: Array<Record<string, unknown>>;
   flow_features: FlowEvidence[];
   host_window_features: Array<Record<string, unknown>>;
   alert_count: number;
+  finding_count: number;
 }
 
 export interface AlertRecord {
@@ -116,5 +134,6 @@ export interface AlertRecord {
 
 export interface JobDetail extends AnalysisJob {
   alerts: AlertRecord[];
+  zeek_findings: ZeekFinding[];
   analysis_detail: AnalysisDetail;
 }

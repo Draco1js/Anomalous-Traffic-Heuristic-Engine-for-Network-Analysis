@@ -2,6 +2,7 @@ from pathlib import Path
 
 from backend.app.database.sqlite import SQLiteStore
 from backend.app.schemas.network import Alert, AnalysisReport, AnomalyResult, FlowFeature, LlmExplanation, NetworkInput, ZeekRecord
+from backend.app.services.findings import extract_zeek_findings
 
 
 def _report() -> AnalysisReport:
@@ -37,13 +38,18 @@ def _report() -> AnalysisReport:
         reasons=("3 Zeek weird event(s)",),
     )
     explanation = LlmExplanation(provider="local", model="template", text="Critical alert", used_fallback=True)
+    records = (
+        ZeekRecord(log_type="conn", fields={"uid": "C1", "id.orig_h": "10.0.0.5"}),
+        ZeekRecord(log_type="weird", fields={"ts": 1622130530.134967, "name": "ip_hdr_len_zero", "source": "IP", "notice": False}),
+    )
     return AnalysisReport(
         input=NetworkInput(kind="pcap", location=Path("traffic.pcap"), display_name="traffic.pcap"),
         total_records=3,
         total_flows=1,
         alerts=(Alert(flow=flow, anomaly=anomaly, explanation=explanation),),
         zeek_logs=("data/zeek_logs/traffic/conn.log",),
-        zeek_records=(ZeekRecord(log_type="conn", fields={"uid": "C1", "id.orig_h": "10.0.0.5"}),),
+        zeek_records=records,
+        zeek_findings=extract_zeek_findings(records),
         flow_features=(flow,),
     )
 
@@ -64,6 +70,11 @@ def test_sqlite_store_persists_pcap_job_and_alert(tmp_path: Path) -> None:
     assert alerts[0]["severity"] == "critical"
     assert alerts[0]["flow"]["source_ip"] == "10.0.0.5"
     assert alerts[0]["explanation"]["used_fallback"] is True
+    findings = store.list_zeek_findings()
+    assert len(findings) == 1
+    assert findings[0]["name"] == "ip_hdr_len_zero"
+    assert findings[0]["severity"] == "informational"
+    assert findings[0]["record"]["fields"]["source"] == "IP"
 
 
 def test_sqlite_store_returns_completed_job_detail(tmp_path: Path) -> None:
@@ -79,6 +90,8 @@ def test_sqlite_store_returns_completed_job_detail(tmp_path: Path) -> None:
     assert len(detail["alerts"]) == 1
     assert detail["analysis_detail"]["zeek_logs"] == ["data/zeek_logs/traffic/conn.log"]
     assert detail["analysis_detail"]["zeek_records"][0]["fields"]["uid"] == "C1"
+    assert detail["analysis_detail"]["zeek_findings"][0]["name"] == "ip_hdr_len_zero"
+    assert detail["zeek_findings"][0]["name"] == "ip_hdr_len_zero"
     assert detail["analysis_detail"]["flow_features"][0]["destination_port"] == 443
 
 
@@ -110,3 +123,4 @@ def test_sqlite_store_lists_jobs_with_limit_and_summary(tmp_path: Path) -> None:
     assert summary["jobs"] == 2
     assert summary["active_jobs"] == 1
     assert summary["failed_jobs"] == 1
+    assert summary["zeek_findings"] == 0

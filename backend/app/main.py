@@ -174,6 +174,14 @@ def get_alert(alert_id: str) -> dict:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@app.get("/zeek-findings")
+def list_zeek_findings(
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+) -> list[dict]:
+    return get_store().list_zeek_findings(limit=limit, offset=offset)
+
+
 @app.get("/metrics/summary")
 def metrics_summary() -> dict:
     return get_store().metrics_summary()

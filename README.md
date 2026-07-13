@@ -13,6 +13,7 @@ The first complete implementation targets repeatable PCAP analysis. The input la
 - Load a trained host-window IsolationForest artifact or JSON rule artifact, with fallback behavior for missing default artifacts.
 - Generate Gemini explanations when configured, with a local fallback.
 - Persist uploaded PCAPs, analysis jobs, and generated alerts in SQLite.
+- Persist Zeek weird-log findings separately from ML alerts for packet-level evidence review.
 - Support a Postgres-ready SQLAlchemy store and Redis/RQ analysis queue mode for Docker.
 - Expose FastAPI endpoints for uploads, job execution/status, and alerts.
 - Provide a React dashboard for PCAP upload, job status, alerts, and alert detail review.
@@ -52,6 +53,7 @@ GET  /analysis/jobs/{job_id}
 GET  /analysis/jobs/{job_id}/detail
 GET  /alerts
 GET  /alerts/{alert_id}
+GET  /zeek-findings
 GET  /metrics/summary
 ```
 

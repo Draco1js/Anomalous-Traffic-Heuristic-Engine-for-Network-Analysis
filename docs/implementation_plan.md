@@ -14,7 +14,7 @@ Deliver a browser-based network anomaly detection product, currently defaulting 
 6. `BaselineAnomalyModel` provides deterministic scoring when trained artifacts are unavailable.
 7. `GeminiExplainer` uses Gemini with a structured JSON contract and protocol context lookup when configured, and falls back to local structured explanations otherwise.
 8. SQLite persists uploaded PCAPs, analysis jobs, and anomaly alerts for the local MVP.
-9. FastAPI exposes `/health`, `/pcaps/upload`, `/pcaps`, `/pcaps/{pcap_id}`, `/analysis/{pcap_id}/start`, `/analysis/jobs/{job_id}`, `/alerts`, and `/alerts/{alert_id}`.
+9. FastAPI exposes `/health`, `/pcaps/upload`, `/pcaps`, `/pcaps/{pcap_id}`, `/analysis/{pcap_id}/start`, `/analysis/jobs/{job_id}`, `/analysis/jobs/{job_id}/detail`, `/alerts`, `/alerts/{alert_id}`, `/zeek-findings`, and `/metrics/summary`.
 10. `load_anomaly_model` loads a trained IsolationForest artifact, a JSON rule artifact, or deterministic fallback behavior.
 11. SQLAlchemy store support allows the same persistence contract to run against Postgres in Docker.
 12. Redis/RQ queue support lets the API enqueue PCAP or bounded live analysis jobs and lets `backend.app.workers.run_worker` execute them.
@@ -26,6 +26,7 @@ Deliver a browser-based network anomaly detection product, currently defaulting 
 18. Zeek JSON logs can be converted to flow JSONL for evidence review or host-window CSV/JSONL for local and Colab retraining.
 19. A deterministic DNS-query PCAP fixture validates Zeek parsing and Docker Compose end-to-end analysis.
 20. Runtime product naming is configurable with `APP_NAME`, `VITE_APP_NAME`, and `VITE_APP_SUBTITLE`.
+21. Zeek weird-log findings are persisted as first-class evidence records, exposed through `/zeek-findings`, and shown separately from ML alerts in the dashboard.
 
 ## Next Implementation Steps
 

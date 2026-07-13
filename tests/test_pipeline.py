@@ -128,6 +128,9 @@ def test_analyze_input_preserves_weird_only_packet_finding_without_fabricating_f
     assert report.total_records == 1
     assert report.total_flows == 0
     assert report.zeek_records[0].fields["name"] == "ip_hdr_len_zero"
+    assert len(report.zeek_findings) == 1
+    assert report.zeek_findings[0].name == "ip_hdr_len_zero"
+    assert report.zeek_findings[0].severity == "informational"
     assert model.seen == []
     assert report.alerts == ()
 

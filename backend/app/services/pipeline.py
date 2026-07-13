@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Protocol
 
 from backend.app.schemas.network import Alert, AnalysisReport, FlowFeature, HostWindowFeature, NetworkInput, ZeekRecord
+from backend.app.services.findings import extract_zeek_findings
 from backend.app.services.input_sources import NetworkInputSource
 from backend.app.services.zeek import ZeekRunner, parse_zeek_logs
 from llm.explain import GeminiExplainer
@@ -34,6 +35,7 @@ def analyze_input(
 
     log_paths = runner.run(network_input)
     records: list[ZeekRecord] = parse_zeek_logs(log_paths)
+    zeek_findings = extract_zeek_findings(records)
     flow_features = build_flow_features(records)
     host_window_features = build_host_window_features(records, run_id=network_input.display_name)
     if _uses_host_window_observations(model):
@@ -56,6 +58,7 @@ def analyze_input(
         alerts=tuple(alerts),
         zeek_logs=tuple(str(path) for path in log_paths),
         zeek_records=tuple(records),
+        zeek_findings=zeek_findings,
         flow_features=tuple(flow_features),
         host_window_features=tuple(host_window_features),
     )

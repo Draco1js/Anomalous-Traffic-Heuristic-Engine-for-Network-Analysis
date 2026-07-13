@@ -12,9 +12,10 @@ test.beforeEach(async ({ page }) => {
     });
   });
   await page.route("**/alerts?limit=50", async (route) => route.fulfill({ json: [] }));
+  await page.route("**/zeek-findings?limit=50", async (route) => route.fulfill({ json: [] }));
   await page.route("**/analysis/live-zeek/interfaces", async (route) => route.fulfill({ json: { interfaces: ["eth0", "lo"] } }));
   await page.route("**/metrics/summary", async (route) => {
-    await route.fulfill({ json: { pcaps: 2, jobs: 2, active_jobs: 0, failed_jobs: 1, alerts: 0, critical_alerts: 0 } });
+    await route.fulfill({ json: { pcaps: 2, jobs: 2, active_jobs: 0, failed_jobs: 1, alerts: 0, critical_alerts: 0, zeek_findings: 0 } });
   });
   await page.route("**/analysis/jobs?limit=50", async (route) => {
     await route.fulfill({

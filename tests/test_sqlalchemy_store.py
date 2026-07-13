@@ -1,7 +1,8 @@
 from pathlib import Path
 
 from backend.app.database.sqlalchemy_store import SQLAlchemyStore
-from backend.app.schemas.network import Alert, AnalysisReport, AnomalyResult, FlowFeature, LlmExplanation, NetworkInput
+from backend.app.schemas.network import Alert, AnalysisReport, AnomalyResult, FlowFeature, LlmExplanation, NetworkInput, ZeekRecord
+from backend.app.services.findings import extract_zeek_findings
 
 
 def _report() -> AnalysisReport:
@@ -36,10 +37,16 @@ def _report() -> AnalysisReport:
         severity="critical",
         reasons=("3 Zeek weird event(s)",),
     )
+    records = (
+        ZeekRecord(log_type="conn", fields={"uid": "C1", "id.orig_h": "10.0.0.5"}),
+        ZeekRecord(log_type="weird", fields={"ts": 1622130530.134967, "name": "ip_hdr_len_zero", "source": "IP", "notice": False}),
+    )
     return AnalysisReport(
         input=NetworkInput(kind="pcap", location=Path("traffic.pcap"), display_name="traffic.pcap"),
         total_records=3,
         total_flows=1,
+        zeek_records=records,
+        zeek_findings=extract_zeek_findings(records),
         alerts=(
             Alert(
                 flow=flow,
@@ -65,6 +72,11 @@ def test_sqlalchemy_store_matches_job_and_alert_contract(tmp_path: Path) -> None
     assert len(alerts) == 1
     assert alerts[0]["severity"] == "critical"
     assert store.get_alert(alerts[0]["id"])["flow"]["destination_ip"] == "203.0.113.10"
+    findings = store.list_zeek_findings()
+    assert len(findings) == 1
+    assert findings[0]["name"] == "ip_hdr_len_zero"
+    detail = store.get_job_detail(job["id"])
+    assert detail["zeek_findings"][0]["record"]["fields"]["source"] == "IP"
 
 
 def test_sqlalchemy_store_creates_live_job(tmp_path: Path) -> None:
@@ -95,3 +107,4 @@ def test_sqlalchemy_store_lists_jobs_with_limit_and_summary(tmp_path: Path) -> N
     assert summary["jobs"] == 2
     assert summary["active_jobs"] == 1
     assert summary["failed_jobs"] == 1
+    assert summary["zeek_findings"] == 0

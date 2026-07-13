@@ -11,7 +11,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sess
 
 from backend.app.core.config import db_max_overflow, db_pool_size
 from backend.app.database.migrate import run_migrations
-from backend.app.schemas.network import AnalysisReport
+from backend.app.schemas.network import AnalysisReport, ZeekFinding
 
 
 class Base(DeclarativeBase):
@@ -56,6 +56,22 @@ class AnomalyAlertRow(Base):
     flow_json: Mapped[str] = mapped_column(Text, nullable=False)
     anomaly_json: Mapped[str] = mapped_column(Text, nullable=False)
     explanation_json: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[Any] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class ZeekFindingRow(Base):
+    __tablename__ = "zeek_findings"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    job_id: Mapped[str] = mapped_column(String(36), ForeignKey("analysis_jobs.id"), nullable=False)
+    log_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    source: Mapped[str] = mapped_column(String(255), nullable=False)
+    ts: Mapped[float | None] = mapped_column(Float)
+    uid: Mapped[str | None] = mapped_column(String(255))
+    notice: Mapped[int] = mapped_column(Integer, nullable=False)
+    severity: Mapped[str] = mapped_column(String(32), nullable=False)
+    record_json: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[Any] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
@@ -150,6 +166,8 @@ class SQLAlchemyStore:
                         explanation_json=_json(asdict(alert.explanation)) if alert.explanation else None,
                     )
                 )
+            for finding in report.zeek_findings:
+                session.add(_finding_row(job_id, finding))
             session.commit()
         return self.get_job(job_id)
 
@@ -172,11 +190,15 @@ class SQLAlchemyStore:
             alerts = session.scalars(
                 select(AnomalyAlertRow).where(AnomalyAlertRow.job_id == job_id).order_by(AnomalyAlertRow.created_at.desc())
             ).all()
+            findings = session.scalars(
+                select(ZeekFindingRow).where(ZeekFindingRow.job_id == job_id).order_by(ZeekFindingRow.created_at.desc())
+            ).all()
             job_detail = _job_dict(job, include_detail=True)
         analysis_detail = job_detail.pop("analysis_detail")
         return {
             **job_detail,
             "alerts": [_alert_dict(alert) for alert in alerts],
+            "zeek_findings": [_finding_dict(finding) for finding in findings],
             "analysis_detail": analysis_detail,
         }
 
@@ -193,6 +215,13 @@ class SQLAlchemyStore:
                 select(AnomalyAlertRow).order_by(AnomalyAlertRow.created_at.desc()).limit(limit).offset(offset)
             ).all()
         return [_alert_dict(row) for row in rows]
+
+    def list_zeek_findings(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
+        with self.session_factory() as session:
+            rows = session.scalars(
+                select(ZeekFindingRow).order_by(ZeekFindingRow.created_at.desc()).limit(limit).offset(offset)
+            ).all()
+        return [_finding_dict(row) for row in rows]
 
     def get_alert(self, alert_id: str) -> dict[str, Any]:
         with self.session_factory() as session:
@@ -222,6 +251,7 @@ class SQLAlchemyStore:
                 session.scalar(select(func.count()).select_from(AnomalyAlertRow).where(AnomalyAlertRow.severity == "critical"))
                 or 0
             )
+            zeek_findings = session.scalar(select(func.count()).select_from(ZeekFindingRow)) or 0
         return {
             "pcaps": pcap_count,
             "jobs": job_count,
@@ -229,6 +259,7 @@ class SQLAlchemyStore:
             "failed_jobs": failed_jobs,
             "alerts": alert_count,
             "critical_alerts": critical_alerts,
+            "zeek_findings": zeek_findings,
         }
 
     def _update_job(self, job_id: str, **fields: Any) -> None:
@@ -246,8 +277,23 @@ def _get_job_row(session: Session, job_id: str) -> AnalysisJobRow:
     return job
 
 
-def _json(value: dict[str, Any]) -> str:
+def _json(value: Any) -> str:
     return json.dumps(value, sort_keys=True)
+
+
+def _finding_row(job_id: str, finding: ZeekFinding) -> ZeekFindingRow:
+    return ZeekFindingRow(
+        id=str(uuid4()),
+        job_id=job_id,
+        log_type=finding.log_type,
+        name=finding.name,
+        source=finding.source,
+        ts=finding.timestamp,
+        uid=finding.uid,
+        notice=1 if finding.notice else 0,
+        severity=finding.severity,
+        record_json=_json(asdict(finding.record)),
+    )
 
 
 def _pcap_dict(row: PcapRow) -> dict[str, Any]:
@@ -288,6 +334,22 @@ def _alert_dict(row: AnomalyAlertRow) -> dict[str, Any]:
     }
 
 
+def _finding_dict(row: ZeekFindingRow) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "job_id": row.job_id,
+        "log_type": row.log_type,
+        "name": row.name,
+        "source": row.source,
+        "timestamp": row.ts,
+        "uid": row.uid,
+        "notice": bool(row.notice),
+        "severity": row.severity,
+        "record": json.loads(row.record_json),
+        "created_at": str(row.created_at),
+    }
+
+
 def _analysis_detail(report: AnalysisReport) -> dict[str, Any]:
     return {
         "input": {
@@ -298,9 +360,11 @@ def _analysis_detail(report: AnalysisReport) -> dict[str, Any]:
         },
         "zeek_logs": list(report.zeek_logs),
         "zeek_records": [asdict(record) for record in report.zeek_records],
+        "zeek_findings": [asdict(finding) for finding in report.zeek_findings],
         "flow_features": [asdict(feature) for feature in report.flow_features],
         "host_window_features": [feature.model_dump() for feature in report.host_window_features],
         "alert_count": len(report.alerts),
+        "finding_count": len(report.zeek_findings),
     }
 
 
@@ -309,7 +373,9 @@ def _empty_analysis_detail() -> dict[str, Any]:
         "input": None,
         "zeek_logs": [],
         "zeek_records": [],
+        "zeek_findings": [],
         "flow_features": [],
         "host_window_features": [],
         "alert_count": 0,
+        "finding_count": 0,
     }

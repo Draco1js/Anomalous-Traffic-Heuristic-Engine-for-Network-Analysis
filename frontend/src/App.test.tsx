@@ -72,6 +72,30 @@ const jobs = [
   },
 ];
 
+const zeekFindings = [
+  {
+    id: "finding-1",
+    job_id: "job-1",
+    log_type: "weird",
+    name: "ip_hdr_len_zero",
+    source: "IP",
+    timestamp: 1622130530.134967,
+    uid: null,
+    notice: false,
+    severity: "informational",
+    record: {
+      log_type: "weird",
+      fields: {
+        ts: 1622130530.134967,
+        name: "ip_hdr_len_zero",
+        source: "IP",
+        notice: false,
+      },
+    },
+    created_at: "2026-07-02T06:03:00Z",
+  },
+];
+
 const failedJobs = [
   ...jobs,
   {
@@ -93,6 +117,7 @@ const jobDetail = {
   display_name: "traffic.pcap",
   input_metadata: {},
   alerts,
+  zeek_findings: zeekFindings,
   analysis_detail: {
     input: {
       kind: "pcap",
@@ -128,6 +153,7 @@ const jobDetail = {
         },
       },
     ],
+    zeek_findings: zeekFindings,
     flow_features: [alerts[0].flow],
     host_window_features: [
       {
@@ -140,6 +166,7 @@ const jobDetail = {
       },
     ],
     alert_count: 1,
+    finding_count: 1,
   },
 };
 
@@ -150,6 +177,7 @@ const metrics = {
   failed_jobs: 0,
   alerts: 1,
   critical_alerts: 1,
+  zeek_findings: 1,
 };
 
 describe("App", () => {
@@ -160,6 +188,7 @@ describe("App", () => {
         const url = String(input);
         if (url === "/pcaps?limit=50") return jsonResponse(pcaps);
         if (url === "/alerts?limit=50") return jsonResponse(alerts);
+        if (url === "/zeek-findings?limit=50") return jsonResponse(zeekFindings);
         if (url === "/analysis/jobs?limit=50") return jsonResponse(failedJobs);
         if (url === "/metrics/summary") return jsonResponse(metrics);
         if (url === "/analysis/live-zeek/interfaces") return jsonResponse({ interfaces: ["eth0", "lo"] });
@@ -173,13 +202,16 @@ describe("App", () => {
             display_name: "bad.pcap",
             input_metadata: {},
             alerts: [],
+            zeek_findings: [],
             analysis_detail: {
               input: null,
               zeek_logs: [],
               zeek_records: [],
+              zeek_findings: [],
               flow_features: [],
               host_window_features: [],
               alert_count: 0,
+              finding_count: 0,
             },
           });
         }
@@ -230,6 +262,7 @@ describe("App", () => {
     expect((await screen.findAllByText("traffic.pcap")).length).toBeGreaterThan(0);
     expect(await screen.findByText("10.0.0.5 -> 203.0.113.10")).toBeInTheDocument();
     expect(screen.getByText("Critical")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { name: "Zeek Findings" })).toHaveLength(2);
     const jobList = screen.getByText("3 flows / 12 records").closest(".job-item");
     expect(jobList).not.toBeNull();
     expect(within(jobList as HTMLElement).getByText("completed")).toBeInTheDocument();
@@ -256,8 +289,8 @@ describe("App", () => {
     expect(within(screen.getByLabelText("Flow features JSON")).getByText(/"flow_id": "C1"/)).toBeInTheDocument();
     expect(screen.getByText("Host Window Features")).toBeInTheDocument();
     expect(within(screen.getByLabelText("Host window features JSON")).getByText(/"unique_destination_port_count": 3/)).toBeInTheDocument();
-    expect(screen.getByText("ip_hdr_len_zero")).toBeInTheDocument();
-    expect(screen.getByText(/notice not raised/)).toBeInTheDocument();
+    expect(screen.getAllByText("ip_hdr_len_zero")).toHaveLength(2);
+    expect(screen.getAllByText(/notice not raised/)).toHaveLength(2);
     expect(
       screen.getByRole("heading", { name: "Alerts" }).compareDocumentPosition(screen.getByRole("heading", { name: "Raw Zeek Records" }))
       & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -277,6 +310,7 @@ describe("App", () => {
       expect(fetchMock).toHaveBeenCalledWith("/pcaps?limit=50", undefined);
       expect(fetchMock).toHaveBeenCalledWith("/analysis/jobs?limit=50", undefined);
       expect(fetchMock).toHaveBeenCalledWith("/alerts?limit=50", undefined);
+      expect(fetchMock).toHaveBeenCalledWith("/zeek-findings?limit=50", undefined);
       expect(fetchMock).toHaveBeenCalledWith("/metrics/summary", undefined);
       expect(fetchMock).toHaveBeenCalledWith("/analysis/jobs/job-1/detail", undefined);
     });

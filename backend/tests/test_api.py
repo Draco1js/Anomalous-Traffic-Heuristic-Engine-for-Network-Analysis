@@ -2,7 +2,8 @@ from fastapi.testclient import TestClient
 
 from backend.app.database.sqlite import SQLiteStore
 from backend.app.main import app
-from backend.app.schemas.network import Alert, AnalysisReport, AnomalyResult, FlowFeature, LlmExplanation, NetworkInput
+from backend.app.schemas.network import Alert, AnalysisReport, AnomalyResult, FlowFeature, LlmExplanation, NetworkInput, ZeekRecord
+from backend.app.services.findings import extract_zeek_findings
 from backend.app.services.jobs import AnalysisJobService
 
 
@@ -117,10 +118,15 @@ def test_upload_list_start_job_and_list_alerts(tmp_path) -> None:
             severity="critical",
             reasons=("3 Zeek weird event(s)",),
         )
+        records = (
+            ZeekRecord(log_type="weird", fields={"ts": 1622130530.134967, "name": "ip_hdr_len_zero", "source": "IP"}),
+        )
         return AnalysisReport(
             input=NetworkInput(kind="pcap", location=source.path, display_name="traffic.pcap"),
             total_records=3,
             total_flows=1,
+            zeek_records=records,
+            zeek_findings=extract_zeek_findings(records),
             alerts=(
                 Alert(
                     flow=flow,
@@ -153,6 +159,10 @@ def test_upload_list_start_job_and_list_alerts(tmp_path) -> None:
     assert alerts.status_code == 200
     assert alerts.json()[0]["severity"] == "critical"
 
+    findings = client.get("/zeek-findings")
+    assert findings.status_code == 200
+    assert findings.json()[0]["name"] == "ip_hdr_len_zero"
+
     jobs = client.get("/analysis/jobs?limit=10")
     assert jobs.status_code == 200
     assert jobs.json()[0]["status"] == "completed"
@@ -165,6 +175,7 @@ def test_upload_list_start_job_and_list_alerts(tmp_path) -> None:
     assert metrics.status_code == 200
     assert metrics.json()["pcaps"] == 1
     assert metrics.json()["alerts"] == 1
+    assert metrics.json()["zeek_findings"] == 1
 
     del app.state.store
     del app.state.job_service

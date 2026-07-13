@@ -1,4 +1,13 @@
-import type { AlertRecord, AnalysisJob, CaptureInterfaces, JobDetail, LiveAnalysisRequest, MetricsSummary, PcapRecord } from "../types";
+import type {
+  AlertRecord,
+  AnalysisJob,
+  CaptureInterfaces,
+  JobDetail,
+  LiveAnalysisRequest,
+  MetricsSummary,
+  PcapRecord,
+  ZeekFinding,
+} from "../types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -62,6 +71,10 @@ export function listJobs(): Promise<AnalysisJob[]> {
 
 export function listAlerts(): Promise<AlertRecord[]> {
   return request<AlertRecord[]>("/alerts?limit=50");
+}
+
+export function listZeekFindings(): Promise<ZeekFinding[]> {
+  return request<ZeekFinding[]>("/zeek-findings?limit=50");
 }
 
 export function getAlert(alertId: string): Promise<AlertRecord> {

@@ -22,6 +22,7 @@ import {
   getMetricsSummary,
   listAlerts,
   listCaptureInterfaces,
+  listZeekFindings,
   listJobs,
   listPcaps,
   startAnalysis,
@@ -29,7 +30,7 @@ import {
   uploadPcap,
 } from "./api/client";
 import { APP_NAME, APP_SUBTITLE } from "./config";
-import type { AlertRecord, AnalysisJob, JobDetail, JobStatus, MetricsSummary, Severity } from "./types";
+import type { AlertRecord, AnalysisJob, JobDetail, JobStatus, MetricsSummary, Severity, ZeekFinding } from "./types";
 import "./style.css";
 
 const queryClient = new QueryClient({
@@ -73,6 +74,7 @@ function Dashboard() {
     },
   });
   const alertsQuery = useQuery({ queryKey: ["alerts"], queryFn: listAlerts, refetchInterval: 5000 });
+  const zeekFindingsQuery = useQuery({ queryKey: ["zeek-findings"], queryFn: listZeekFindings, refetchInterval: 5000 });
   const metricsQuery = useQuery({ queryKey: ["metrics"], queryFn: getMetricsSummary, refetchInterval: 5000 });
   const interfacesQuery = useQuery({ queryKey: ["capture-interfaces"], queryFn: listCaptureInterfaces });
   const selectedAlertQuery = useQuery({
@@ -93,6 +95,7 @@ function Dashboard() {
   const jobs = jobsQuery.data ?? [];
   const pcaps = pcapsQuery.data ?? [];
   const alerts = alertsQuery.data ?? [];
+  const zeekFindings = zeekFindingsQuery.data ?? [];
   const captureInterfaces = interfacesQuery.data?.interfaces ?? [];
   const selectedPcap = pcaps.find((pcap) => pcap.id === selectedPcapId) ?? pcaps[0] ?? null;
 
@@ -127,6 +130,7 @@ function Dashboard() {
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
       void queryClient.invalidateQueries({ queryKey: ["metrics"] });
       void queryClient.invalidateQueries({ queryKey: ["alerts"] });
+      void queryClient.invalidateQueries({ queryKey: ["zeek-findings"] });
     },
     onError: (error) => setNotice(error instanceof Error ? error.message : "Analysis failed to start"),
   });
@@ -139,19 +143,30 @@ function Dashboard() {
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
       void queryClient.invalidateQueries({ queryKey: ["metrics"] });
       void queryClient.invalidateQueries({ queryKey: ["alerts"] });
+      void queryClient.invalidateQueries({ queryKey: ["zeek-findings"] });
     },
     onError: (error) => setNotice(error instanceof Error ? error.message : "Live capture failed to start"),
   });
 
-  const summary = useMemo(() => buildSummary(metricsQuery.data, pcaps.length, alerts.length, jobs), [metricsQuery.data, pcaps.length, alerts.length, jobs]);
+  const summary = useMemo(
+    () => buildSummary(metricsQuery.data, pcaps.length, alerts.length, zeekFindings.length, jobs),
+    [metricsQuery.data, pcaps.length, alerts.length, zeekFindings.length, jobs],
+  );
   const isRefreshing =
-    pcapsQuery.isFetching || jobsQuery.isFetching || alertsQuery.isFetching || metricsQuery.isFetching || selectedAlertQuery.isFetching || selectedJobQuery.isFetching;
+    pcapsQuery.isFetching
+    || jobsQuery.isFetching
+    || alertsQuery.isFetching
+    || zeekFindingsQuery.isFetching
+    || metricsQuery.isFetching
+    || selectedAlertQuery.isFetching
+    || selectedJobQuery.isFetching;
 
   function refreshDashboard() {
     void Promise.all([
       pcapsQuery.refetch(),
       jobsQuery.refetch(),
       alertsQuery.refetch(),
+      zeekFindingsQuery.refetch(),
       metricsQuery.refetch(),
       interfacesQuery.refetch(),
       selectedAlertId ? selectedAlertQuery.refetch() : Promise.resolve(),
@@ -209,6 +224,7 @@ function Dashboard() {
       <section className="metrics-grid" aria-label="Analysis summary">
         <Metric label="PCAPs" value={summary.pcaps} icon={<Database size={20} />} />
         <Metric label="Alerts" value={summary.alerts} icon={<ShieldAlert size={20} />} />
+        <Metric label="Findings" value={summary.zeekFindings} icon={<FileSearch size={20} />} />
         <Metric label="Critical" value={summary.critical} icon={<AlertTriangle size={20} />} tone="danger" />
         <Metric label="Active Jobs" value={summary.activeJobs} icon={<Clock3 size={20} />} />
       </section>
@@ -378,6 +394,24 @@ function Dashboard() {
             ) : (
               <EmptyState text="Select an alert" />
             )}
+          </section>
+
+          <section className="panel findings-panel">
+            <PanelHeader
+              title="Zeek Findings"
+              action={
+                <button className="icon-button" type="button" onClick={refreshDashboard} aria-label="Refresh Zeek findings">
+                  <RefreshCw size={18} aria-hidden="true" />
+                </button>
+              }
+            />
+            <div className="finding-feed">
+              {zeekFindings.length ? (
+                zeekFindings.map((finding) => <FindingItem key={finding.id} finding={finding} />)
+              ) : (
+                <EmptyState text={zeekFindingsQuery.isLoading ? "Loading Zeek findings" : "No Zeek findings recorded"} />
+              )}
+            </div>
           </section>
 
           <section className="panel detail-panel">
@@ -590,10 +624,28 @@ function AlertDetail({ alert }: { alert: AlertRecord }) {
   );
 }
 
+function FindingItem({ finding }: { finding: ZeekFinding }) {
+  return (
+    <div className="finding-row">
+      <span className={`finding-severity ${finding.severity}`}>{finding.severity}</span>
+      <span className="finding-main">
+        <strong>{finding.name}</strong>
+        <small>
+          {finding.source}
+          {" · "}
+          {formatZeekTimestamp(finding.timestamp)}
+          {" · "}
+          notice {finding.notice ? "raised" : "not raised"}
+        </small>
+      </span>
+    </div>
+  );
+}
+
 function ScanDetail({ job }: { job: JobDetail }) {
   const detail = job.analysis_detail;
   const logCounts = countZeekRecords(detail.zeek_records);
-  const zeekFindings = detail.zeek_records.filter((record) => record.log_type === "weird");
+  const zeekFindings = job.zeek_findings;
   return (
     <div className="detail-stack">
       <div className="detail-head">
@@ -641,14 +693,14 @@ function ScanDetail({ job }: { job: JobDetail }) {
           <h3>Zeek Findings</h3>
           <ul className="finding-list">
             {zeekFindings.map((record, index) => (
-              <li key={`${String(record.fields.ts ?? "unknown")}-${String(record.fields.name ?? index)}`}>
-                <strong>{String(record.fields.name ?? "unnamed_weird_event")}</strong>
+              <li key={record.id || `${String(record.timestamp ?? "unknown")}-${record.name}-${index}`}>
+                <strong>{record.name}</strong>
                 <span>
-                  {String(record.fields.source ?? "unknown source")}
+                  {record.source}
                   {" · "}
-                  {formatZeekTimestamp(record.fields.ts)}
+                  {formatZeekTimestamp(record.timestamp)}
                   {" · "}
-                  notice {record.fields.notice === true ? "raised" : "not raised"}
+                  notice {record.notice ? "raised" : "not raised"}
                 </span>
               </li>
             ))}
@@ -683,10 +735,11 @@ function EmptyState({ text }: { text: string }) {
   return <div className="empty-state">{text}</div>;
 }
 
-function buildSummary(metrics: MetricsSummary | undefined, pcapCount: number, alertCount: number, jobs: AnalysisJob[]) {
+function buildSummary(metrics: MetricsSummary | undefined, pcapCount: number, alertCount: number, findingCount: number, jobs: AnalysisJob[]) {
   return {
     pcaps: metrics?.pcaps ?? pcapCount,
     alerts: metrics?.alerts ?? alertCount,
+    zeekFindings: metrics?.zeek_findings ?? findingCount,
     critical: metrics?.critical_alerts ?? 0,
     activeJobs: metrics?.active_jobs ?? jobs.filter((job) => job.status === "queued" || job.status === "running").length,
   };

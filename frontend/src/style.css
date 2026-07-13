@@ -187,7 +187,7 @@ button,
 
 .metrics-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px;
   margin-top: 18px;
 }
@@ -666,6 +666,54 @@ small {
   font-size: 12px;
 }
 
+.finding-feed {
+  display: grid;
+}
+
+.finding-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  min-height: 58px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--surface);
+}
+
+.finding-main {
+  display: grid;
+  min-width: 0;
+}
+
+.finding-main strong {
+  overflow: hidden;
+  color: var(--text-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.finding-severity {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.finding-severity.informational {
+  background: var(--surface-subtle);
+  color: var(--muted-strong);
+}
+
+.finding-severity.warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
 .danger-block {
   color: var(--danger);
 }
@@ -749,9 +797,12 @@ dd {
 }
 
 @media (max-width: 1180px) {
-  .metrics-grid,
   .workspace {
     grid-template-columns: 1fr;
+  }
+
+  .metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .insights-grid {
@@ -815,6 +866,10 @@ dd {
 
   .alert-row {
     grid-template-columns: 76px minmax(0, 1fr);
+  }
+
+  .finding-row {
+    grid-template-columns: 1fr;
   }
 
   .score {

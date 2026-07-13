@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from backend.app.schemas.network import Alert, AnalysisReport
+from backend.app.schemas.network import Alert, AnalysisReport, ZeekFinding
 
 
 class SQLiteStore:
@@ -58,6 +58,21 @@ class SQLiteStore:
                     flow_json TEXT NOT NULL,
                     anomaly_json TEXT NOT NULL,
                     explanation_json TEXT,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (job_id) REFERENCES analysis_jobs(id)
+                );
+
+                CREATE TABLE IF NOT EXISTS zeek_findings (
+                    id TEXT PRIMARY KEY,
+                    job_id TEXT NOT NULL,
+                    log_type TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    ts REAL,
+                    uid TEXT,
+                    notice INTEGER NOT NULL,
+                    severity TEXT NOT NULL,
+                    record_json TEXT NOT NULL,
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     FOREIGN KEY (job_id) REFERENCES analysis_jobs(id)
                 );
@@ -149,6 +164,15 @@ class SQLiteStore:
                         _json(asdict(alert.explanation)) if alert.explanation else None,
                     ),
                 )
+            for finding in report.zeek_findings:
+                connection.execute(
+                    """
+                    INSERT INTO zeek_findings
+                    (id, job_id, log_type, name, source, ts, uid, notice, severity, record_json)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    _finding_values(job_id, finding),
+                )
         return self.get_job(job_id)
 
     def fail_job(self, job_id: str, error: str) -> dict[str, Any]:
@@ -169,6 +193,10 @@ class SQLiteStore:
                 "SELECT * FROM anomaly_alerts WHERE job_id = ? ORDER BY created_at DESC",
                 (job_id,),
             ).fetchall()
+            finding_rows = connection.execute(
+                "SELECT * FROM zeek_findings WHERE job_id = ? ORDER BY created_at DESC",
+                (job_id,),
+            ).fetchall()
         if job_row is None:
             raise KeyError(f"Job not found: {job_id}")
         job = _decode_job(dict(job_row), include_detail=True)
@@ -176,6 +204,7 @@ class SQLiteStore:
         return {
             **job,
             "alerts": [_decode_alert(dict(row)) for row in alert_rows],
+            "zeek_findings": [_decode_finding(dict(row)) for row in finding_rows],
             "analysis_detail": analysis_detail,
         }
 
@@ -194,6 +223,14 @@ class SQLiteStore:
                 (limit, offset),
             ).fetchall()
         return [_decode_alert(dict(row)) for row in rows]
+
+    def list_zeek_findings(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM zeek_findings ORDER BY created_at DESC LIMIT ? OFFSET ?",
+                (limit, offset),
+            ).fetchall()
+        return [_decode_finding(dict(row)) for row in rows]
 
     def get_alert(self, alert_id: str) -> dict[str, Any]:
         with self._connect() as connection:
@@ -214,6 +251,7 @@ class SQLiteStore:
             critical_alerts = connection.execute(
                 "SELECT COUNT(*) FROM anomaly_alerts WHERE severity = 'critical'"
             ).fetchone()[0]
+            zeek_findings = connection.execute("SELECT COUNT(*) FROM zeek_findings").fetchone()[0]
         return {
             "pcaps": pcap_count,
             "jobs": job_count,
@@ -221,6 +259,7 @@ class SQLiteStore:
             "failed_jobs": failed_jobs,
             "alerts": alert_count,
             "critical_alerts": critical_alerts,
+            "zeek_findings": zeek_findings,
         }
 
     def _update_job(self, job_id: str, **fields: Any) -> None:
@@ -236,8 +275,23 @@ class SQLiteStore:
             )
 
 
-def _json(value: dict[str, Any]) -> str:
+def _json(value: Any) -> str:
     return json.dumps(value, sort_keys=True)
+
+
+def _finding_values(job_id: str, finding: ZeekFinding) -> tuple[Any, ...]:
+    return (
+        str(uuid4()),
+        job_id,
+        finding.log_type,
+        finding.name,
+        finding.source,
+        finding.timestamp,
+        finding.uid,
+        1 if finding.notice else 0,
+        finding.severity,
+        _json(asdict(finding.record)),
+    )
 
 
 def _ensure_job_schema(connection: sqlite3.Connection) -> None:
@@ -320,6 +374,13 @@ def _decode_alert(row: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
+def _decode_finding(row: dict[str, Any]) -> dict[str, Any]:
+    row["timestamp"] = row.pop("ts")
+    row["notice"] = bool(row["notice"])
+    row["record"] = json.loads(row.pop("record_json"))
+    return row
+
+
 def _analysis_detail(report: AnalysisReport) -> dict[str, Any]:
     return {
         "input": {
@@ -330,9 +391,11 @@ def _analysis_detail(report: AnalysisReport) -> dict[str, Any]:
         },
         "zeek_logs": list(report.zeek_logs),
         "zeek_records": [asdict(record) for record in report.zeek_records],
+        "zeek_findings": [asdict(finding) for finding in report.zeek_findings],
         "flow_features": [asdict(feature) for feature in report.flow_features],
         "host_window_features": [feature.model_dump() for feature in report.host_window_features],
         "alert_count": len(report.alerts),
+        "finding_count": len(report.zeek_findings),
     }
 
 
@@ -341,7 +404,9 @@ def _empty_analysis_detail() -> dict[str, Any]:
         "input": None,
         "zeek_logs": [],
         "zeek_records": [],
+        "zeek_findings": [],
         "flow_features": [],
         "host_window_features": [],
         "alert_count": 0,
+        "finding_count": 0,
     }
