@@ -30,6 +30,9 @@ class BaselineAnomalyModel:
         if feature.duration > 600:
             score += 0.1
             reasons.append("long-lived connection")
+        if feature.connection_state in {"S0", "SH"} and feature.http_event_count >= 1 and feature.response_bytes <= 0:
+            score += 0.25
+            reasons.append("HTTP session had client data but no server response")
 
         score = min(score, 1.0)
         is_anomaly = score >= self.threshold

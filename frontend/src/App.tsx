@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Clock3,
   Database,
-  FileSearch,
   Loader2,
   Moon,
   Play,
@@ -56,12 +55,16 @@ const queryClient = new QueryClient({
 });
 
 type Theme = "light" | "dark";
+type SelectedEvent = { kind: "alert"; id: string } | { kind: "finding"; id: string } | null;
+type SecurityEvent =
+  | { kind: "alert"; id: string; created_at: string; alert: AlertRecord }
+  | { kind: "finding"; id: string; created_at: string; finding: ZeekFinding };
 
 function Dashboard() {
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [selectedPcapId, setSelectedPcapId] = useState<string | null>(null);
-  const [selectedAlertId, setSelectedAlertId] = useState<string | null>(null);
+  const [selectedEvent, setSelectedEvent] = useState<SelectedEvent>(null);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [liveInterface, setLiveInterface] = useState("");
@@ -92,9 +95,9 @@ function Dashboard() {
   const interfacesQuery = useQuery({ queryKey: ["capture-interfaces"], queryFn: listCaptureInterfaces });
   const liveMonitorsQuery = useQuery({ queryKey: ["live-monitors"], queryFn: listLiveMonitors, refetchInterval: 5000 });
   const selectedAlertQuery = useQuery({
-    queryKey: ["alert", selectedAlertId],
-    queryFn: () => getAlert(selectedAlertId as string),
-    enabled: selectedAlertId !== null,
+    queryKey: ["alert", selectedEvent?.kind === "alert" ? selectedEvent.id : null],
+    queryFn: () => getAlert(selectedEvent?.id as string),
+    enabled: selectedEvent?.kind === "alert",
   });
   const selectedJobQuery = useQuery({
     queryKey: ["job-detail", selectedJobId],
@@ -113,6 +116,10 @@ function Dashboard() {
   const liveMonitors = liveMonitorsQuery.data ?? [];
   const captureInterfaces = interfacesQuery.data?.interfaces ?? [];
   const selectedPcap = pcaps.find((pcap) => pcap.id === selectedPcapId) ?? pcaps[0] ?? null;
+  const selectedFinding = selectedEvent?.kind === "finding"
+    ? zeekFindings.find((finding) => finding.id === selectedEvent.id) ?? null
+    : null;
+  const securityEvents = useMemo(() => buildSecurityEvents(alerts, zeekFindings), [alerts, zeekFindings]);
 
   useEffect(() => {
     if (captureInterfaces.length && !captureInterfaces.includes(liveInterface)) {
@@ -126,6 +133,14 @@ function Dashboard() {
       setSelectedJobId(jobs[0].id);
     }
   }, [jobs, selectedJobId]);
+
+  useEffect(() => {
+    if (!securityEvents.length) return;
+    if (!selectedEvent || !securityEvents.some((event) => event.kind === selectedEvent.kind && event.id === selectedEvent.id)) {
+      const event = securityEvents[0];
+      setSelectedEvent({ kind: event.kind, id: event.id });
+    }
+  }, [securityEvents, selectedEvent]);
 
   const uploadMutation = useMutation({
     mutationFn: uploadPcap,
@@ -207,9 +222,14 @@ function Dashboard() {
       liveMonitorsQuery.refetch(),
       metricsQuery.refetch(),
       interfacesQuery.refetch(),
-      selectedAlertId ? selectedAlertQuery.refetch() : Promise.resolve(),
+      selectedEvent?.kind === "alert" ? selectedAlertQuery.refetch() : Promise.resolve(),
       selectedJobId ? selectedJobQuery.refetch() : Promise.resolve(),
     ]);
+  }
+
+  function selectSecurityEvent(event: SecurityEvent) {
+    setSelectedEvent({ kind: event.kind, id: event.id });
+    setSelectedJobId(event.kind === "alert" ? event.alert.job_id : event.finding.job_id);
   }
 
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -262,7 +282,7 @@ function Dashboard() {
       <section className="metrics-grid" aria-label="Analysis summary">
         <Metric label="PCAPs" value={summary.pcaps} icon={<Database size={20} />} />
         <Metric label="Alerts" value={summary.alerts} icon={<ShieldAlert size={20} />} />
-        <Metric label="Findings" value={summary.zeekFindings} icon={<FileSearch size={20} />} />
+        <Metric label="Findings" value={summary.zeekFindings} icon={<ShieldAlert size={20} />} />
         <Metric label="Critical" value={summary.critical} icon={<AlertTriangle size={20} />} tone="danger" />
         <Metric label="Active Jobs" value={summary.activeJobs} icon={<Clock3 size={20} />} />
         <Metric label="Live Monitors" value={summary.activeMonitors} icon={<Activity size={20} />} />
@@ -374,37 +394,13 @@ function Dashboard() {
 
           <section className="panel">
             <PanelHeader
-              title="Recent PCAPs"
+              title="Analysis Jobs"
               action={
-                <button className="icon-button" type="button" onClick={refreshDashboard} aria-label="Refresh PCAPs">
+                <button className="icon-button" type="button" onClick={refreshDashboard} aria-label="Refresh analysis jobs">
                   <RefreshCw size={18} aria-hidden="true" />
                 </button>
               }
             />
-            <div className="list-table">
-              {pcaps.length ? (
-                pcaps.map((pcap) => (
-                  <button
-                    key={pcap.id}
-                    type="button"
-                    className={`row-button ${selectedPcap?.id === pcap.id ? "selected" : ""}`}
-                    onClick={() => setSelectedPcapId(pcap.id)}
-                  >
-                    <FileSearch size={18} aria-hidden="true" />
-                    <span className="row-main">
-                      <strong>{pcap.filename}</strong>
-                      <small>{formatDate(pcap.created_at)}</small>
-                    </span>
-                  </button>
-                ))
-              ) : (
-                <EmptyState text={pcapsQuery.isLoading ? "Loading PCAPs" : "No PCAPs uploaded"} />
-              )}
-            </div>
-          </section>
-
-          <section className="panel">
-            <PanelHeader title="Analysis Jobs" />
             <div className="job-list">
               {jobs.length ? (
                 jobs.map((job) => (
@@ -420,60 +416,40 @@ function Dashboard() {
         <div className="secondary-column">
           <section className="panel alerts-panel">
             <PanelHeader
-              title="Alerts"
+              title="Security Events"
               action={
-                <button className="icon-button" type="button" onClick={refreshDashboard} aria-label="Refresh alerts">
+                <button className="icon-button" type="button" onClick={refreshDashboard} aria-label="Refresh security events">
                   <RefreshCw size={18} aria-hidden="true" />
                 </button>
               }
             />
             <div className="alert-table">
-              {alerts.length ? (
-                alerts.map((alert) => (
-                  <button
-                    type="button"
-                    key={alert.id}
-                    className={`alert-row ${selectedAlertId === alert.id ? "selected" : ""}`}
-                    onClick={() => setSelectedAlertId(alert.id)}
-                  >
-                    <SeverityBadge severity={alert.severity} />
-                    <span className="alert-flow">{alert.flow.source_ip}{" -> "}{alert.flow.destination_ip}</span>
-                    <span className="score">{Math.round(alert.score * 100)}%</span>
-                  </button>
+              {securityEvents.length ? (
+                securityEvents.map((event) => (
+                  <SecurityEventRow
+                    key={`${event.kind}-${event.id}`}
+                    event={event}
+                    selected={selectedEvent?.kind === event.kind && selectedEvent.id === event.id}
+                    onSelect={() => selectSecurityEvent(event)}
+                  />
                 ))
               ) : (
-                <EmptyState text={alertsQuery.isLoading ? "Loading alerts" : "No alerts recorded"} />
+                <EmptyState text={alertsQuery.isLoading || zeekFindingsQuery.isLoading ? "Loading security events" : "No security events recorded"} />
               )}
             </div>
           </section>
 
           <section className="panel detail-panel">
-            <PanelHeader title="Alert Detail" />
-            {selectedAlertQuery.data ? (
+            <PanelHeader title="Event Detail" />
+            {selectedEvent?.kind === "finding" && selectedFinding ? (
+              <FindingDetail finding={selectedFinding} />
+            ) : selectedAlertQuery.data ? (
               <AlertDetail alert={selectedAlertQuery.data} />
             ) : selectedAlertQuery.isLoading ? (
-              <EmptyState text="Loading alert detail" />
+              <EmptyState text="Loading event detail" />
             ) : (
-              <EmptyState text="Select an alert" />
+              <EmptyState text="Select a security event" />
             )}
-          </section>
-
-          <section className="panel findings-panel">
-            <PanelHeader
-              title="Zeek Findings"
-              action={
-                <button className="icon-button" type="button" onClick={refreshDashboard} aria-label="Refresh Zeek findings">
-                  <RefreshCw size={18} aria-hidden="true" />
-                </button>
-              }
-            />
-            <div className="finding-feed">
-              {zeekFindings.length ? (
-                zeekFindings.map((finding) => <FindingItem key={finding.id} finding={finding} />)
-              ) : (
-                <EmptyState text={zeekFindingsQuery.isLoading ? "Loading Zeek findings" : "No Zeek findings recorded"} />
-              )}
-            </div>
           </section>
 
           <section className="panel detail-panel">
@@ -639,6 +615,31 @@ function SeverityBadge({ severity }: { severity: Severity }) {
   return <span className={`severity ${severity}`}>{severity}</span>;
 }
 
+function FindingBadge({ severity }: { severity: ZeekFinding["severity"] }) {
+  return <span className={`finding-severity ${severity}`}>{severity}</span>;
+}
+
+function SecurityEventRow({ event, selected, onSelect }: { event: SecurityEvent; selected: boolean; onSelect: () => void }) {
+  if (event.kind === "alert") {
+    const alert = event.alert;
+    return (
+      <button type="button" className={`alert-row ${selected ? "selected" : ""}`} onClick={onSelect}>
+        <SeverityBadge severity={alert.severity} />
+        <span className="alert-flow">{alert.flow.source_ip}{" -> "}{alert.flow.destination_ip}</span>
+        <span className="score">{Math.round(alert.score * 100)}%</span>
+      </button>
+    );
+  }
+  const finding = event.finding;
+  return (
+    <button type="button" className={`alert-row ${selected ? "selected" : ""}`} onClick={onSelect}>
+      <FindingBadge severity={finding.severity} />
+      <span className="alert-flow">{finding.name}</span>
+      <span className="score">{finding.source}</span>
+    </button>
+  );
+}
+
 function AlertDetail({ alert }: { alert: AlertRecord }) {
   return (
     <div className="detail-stack">
@@ -710,20 +711,35 @@ function AlertDetail({ alert }: { alert: AlertRecord }) {
   );
 }
 
-function FindingItem({ finding }: { finding: ZeekFinding }) {
+function FindingDetail({ finding }: { finding: ZeekFinding }) {
   return (
-    <div className="finding-row">
-      <span className={`finding-severity ${finding.severity}`}>{finding.severity}</span>
-      <span className="finding-main">
+    <div className="detail-stack">
+      <div className="detail-head">
+        <FindingBadge severity={finding.severity} />
         <strong>{finding.name}</strong>
-        <small>
-          {finding.source}
-          {" · "}
-          {formatZeekTimestamp(finding.timestamp)}
-          {" · "}
-          notice {finding.notice ? "raised" : "not raised"}
-        </small>
-      </span>
+      </div>
+      <dl className="evidence-grid">
+        <div>
+          <dt>Source</dt>
+          <dd>{finding.source}</dd>
+        </div>
+        <div>
+          <dt>Notice</dt>
+          <dd>{finding.notice ? "raised" : "not raised"}</dd>
+        </div>
+        <div>
+          <dt>Timestamp</dt>
+          <dd>{formatZeekTimestamp(finding.timestamp)}</dd>
+        </div>
+        <div>
+          <dt>UID</dt>
+          <dd>{finding.uid ?? "none"}</dd>
+        </div>
+      </dl>
+      <div>
+        <h3>Zeek Record</h3>
+        <pre className="evidence-json" aria-label="Zeek finding record JSON">{JSON.stringify(finding.record, null, 2)}</pre>
+      </div>
     </div>
   );
 }
@@ -838,6 +854,13 @@ function buildSummary(
     activeMonitors:
       metrics?.active_monitors ?? liveMonitors.filter((monitor) => monitor.status === "running" || monitor.status === "stopping").length,
   };
+}
+
+function buildSecurityEvents(alerts: AlertRecord[], findings: ZeekFinding[]): SecurityEvent[] {
+  return [
+    ...alerts.map((alert) => ({ kind: "alert" as const, id: alert.id, created_at: alert.created_at, alert })),
+    ...findings.map((finding) => ({ kind: "finding" as const, id: finding.id, created_at: finding.created_at, finding })),
+  ].sort((first, second) => Date.parse(second.created_at) - Date.parse(first.created_at));
 }
 
 function countBySeverity(alerts: AlertRecord[]): Record<Severity, number> {

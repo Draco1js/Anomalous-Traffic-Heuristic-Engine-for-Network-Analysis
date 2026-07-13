@@ -3,6 +3,7 @@ from pathlib import Path
 from backend.app.schemas.network import AnomalyResult, HostWindowFeature
 from backend.app.services.input_sources import LiveZeekInputSource, PcapInputSource
 from backend.app.services.pipeline import analyze_input
+from ml.inference.model_loader import load_anomaly_model
 
 
 class FakeRunner:
@@ -106,6 +107,46 @@ def test_analyze_input_dns_only_pcap_does_not_crash(tmp_path: Path) -> None:
     assert len(report.alerts) == 1
     assert report.alerts[0].flow.source_ip == "10.0.0.5"
     assert report.alerts[0].flow.dns_query_count == 1
+
+
+def test_analyze_input_flags_failed_http_session_pattern(tmp_path: Path) -> None:
+    pcap = tmp_path / "session-hijack-like.pcap"
+    pcap.write_bytes(b"pcap")
+    conn_log = tmp_path / "conn.log"
+    conn_log.write_text(
+        '{"uid":"S1","ts":10,"id.orig_h":"172.16.16.164","id.orig_p":60432,'
+        '"id.resp_h":"172.16.16.181","id.resp_p":80,"proto":"tcp","service":"http",'
+        '"duration":0.077,"orig_bytes":1085,"resp_bytes":0,"conn_state":"S0"}\n',
+        encoding="utf-8",
+    )
+    http_log = tmp_path / "http.log"
+    http_log.write_text(
+        '{"uid":"S1","ts":10.01,"id.orig_h":"172.16.16.164","method":"GET","host":"target"}\n'
+        '{"uid":"S1","ts":10.02,"id.orig_h":"172.16.16.164","method":"GET","host":"target"}\n',
+        encoding="utf-8",
+    )
+    weird_log = tmp_path / "weird.log"
+    weird_log.write_text(
+        '{"uid":"S1","ts":10.03,"id.orig_h":"172.16.16.164","name":"data_before_established","source":"TCP"}\n'
+        '{"uid":"S1","ts":10.04,"id.orig_h":"172.16.16.164","name":"data_before_established","source":"TCP"}\n',
+        encoding="utf-8",
+    )
+
+    class MultiLogRunner:
+        def run(self, network_input):
+            return [conn_log, http_log, weird_log]
+
+    report = analyze_input(
+        PcapInputSource(pcap),
+        runner=MultiLogRunner(),
+        model=load_anomaly_model(),
+        explainer=FakeExplainer(),
+    )
+
+    assert len(report.alerts) == 1
+    assert report.alerts[0].flow.flow_id == "S1"
+    assert "HTTP session had client data but no server response" in report.alerts[0].anomaly.reasons
+    assert [finding.name for finding in report.zeek_findings] == ["data_before_established", "data_before_established"]
 
 
 def test_analyze_input_preserves_weird_only_packet_finding_without_fabricating_flow(tmp_path: Path) -> None:

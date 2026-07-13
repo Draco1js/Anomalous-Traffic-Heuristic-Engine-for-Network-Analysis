@@ -24,6 +24,8 @@ def test_docker_compose_can_analyze_sample_pcap() -> None:
         interfaces = client.get(f"{FRONTEND_URL}/analysis/live-zeek/interfaces")
         interfaces.raise_for_status()
         assert interfaces.json()["interfaces"]
+        assert "pcaps" in client.get(f"{FRONTEND_URL}/metrics/summary").json()
+        assert isinstance(client.get(f"{FRONTEND_URL}/zeek-findings?limit=5").json(), list)
 
         with FIXTURE.open("rb") as handle:
             upload = client.post(

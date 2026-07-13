@@ -60,6 +60,16 @@ class JsonRuleAnomalyModel:
             score += float(duration_rule.get("weight", 0.1))
             reasons.append("long-lived connection")
 
+        failed_http_rule = self.rules.get("failed_http_no_response", {})
+        failed_states = set(failed_http_rule.get("states", ["S0", "SH"]))
+        if (
+            feature.connection_state in failed_states
+            and feature.http_event_count >= int(failed_http_rule.get("http_event_count_min", 1))
+            and feature.response_bytes <= float(failed_http_rule.get("response_bytes_max", 0))
+        ):
+            score += float(failed_http_rule.get("weight", 0.25))
+            reasons.append("HTTP session had client data but no server response")
+
         score = min(score, 1.0)
         return AnomalyResult(
             flow_id=feature.flow_id,

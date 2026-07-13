@@ -50,3 +50,18 @@ def test_baseline_model_flags_high_risk_flow() -> None:
     assert result.is_anomaly is True
     assert result.score >= result.threshold
     assert result.severity in {"high", "critical"}
+
+
+def test_baseline_model_flags_failed_http_session_without_response() -> None:
+    result = BaselineAnomalyModel().predict_one(
+        _feature(
+            service="http",
+            connection_state="S0",
+            response_bytes=0,
+            http_event_count=2,
+            weird_event_count=2,
+        )
+    )
+
+    assert result.is_anomaly is True
+    assert "HTTP session had client data but no server response" in result.reasons

@@ -297,7 +297,9 @@ describe("App", () => {
     expect((await screen.findAllByText("traffic.pcap")).length).toBeGreaterThan(0);
     expect(await screen.findByText("10.0.0.5 -> 203.0.113.10")).toBeInTheDocument();
     expect(screen.getByText("Critical")).toBeInTheDocument();
-    expect(screen.getAllByRole("heading", { name: "Zeek Findings" }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("heading", { name: "Security Events" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Recent PCAPs" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("ip_hdr_len_zero").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("eth0 · every 5s · 2 jobs")).toBeInTheDocument();
     const jobList = screen.getByText("3 flows / 12 records").closest(".job-item");
     expect(jobList).not.toBeNull();
@@ -316,6 +318,18 @@ describe("App", () => {
     expect(within(screen.getByLabelText("Alert flow evidence JSON")).getByText(/"source_ip": "10.0.0.5"/)).toBeInTheDocument();
   });
 
+  test("shows Zeek finding detail when a finding is selected", async () => {
+    render(<App />);
+
+    const findingRow = (await screen.findAllByText("ip_hdr_len_zero"))[0].closest("button");
+    expect(findingRow).not.toBeNull();
+    fireEvent.click(findingRow as HTMLElement);
+
+    expect(await screen.findByLabelText("Zeek finding record JSON")).toHaveTextContent('"name": "ip_hdr_len_zero"');
+    expect(screen.getByText("Notice")).toBeInTheDocument();
+    expect(screen.getByText("not raised")).toBeInTheDocument();
+  });
+
   test("shows scan detail with raw Zeek records and generated features", async () => {
     render(<App />);
 
@@ -325,10 +339,10 @@ describe("App", () => {
     expect(within(screen.getByLabelText("Flow features JSON")).getByText(/"flow_id": "C1"/)).toBeInTheDocument();
     expect(screen.getByText("Host Window Features")).toBeInTheDocument();
     expect(within(screen.getByLabelText("Host window features JSON")).getByText(/"unique_destination_port_count": 3/)).toBeInTheDocument();
-    expect(screen.getAllByText("ip_hdr_len_zero")).toHaveLength(2);
-    expect(screen.getAllByText(/notice not raised/)).toHaveLength(2);
+    expect(screen.getAllByText("ip_hdr_len_zero").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/notice not raised/).length).toBeGreaterThanOrEqual(1);
     expect(
-      screen.getByRole("heading", { name: "Alerts" }).compareDocumentPosition(screen.getByRole("heading", { name: "Raw Zeek Records" }))
+      screen.getByRole("heading", { name: "Security Events" }).compareDocumentPosition(screen.getByRole("heading", { name: "Raw Zeek Records" }))
       & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });

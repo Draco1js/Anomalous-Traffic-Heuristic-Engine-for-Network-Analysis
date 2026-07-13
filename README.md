@@ -74,7 +74,9 @@ The app also upgrades the configured SQLAlchemy database to `head` on startup so
 
 ## Model Training
 
-The default model path still points at the deterministic JSON rules. To train a local IsolationForest artifact, export `HostWindowFeature` rows and keep the generated feature manifest beside the model:
+The default model path points at deterministic JSON rules, not a trained dataset artifact. Those rules provide demo-safe baseline behavior for obvious Zeek evidence such as failed HTTP sessions with no server response, weird events, missed bytes, and unusual connection states.
+
+To use a trained IsolationForest artifact, export `HostWindowFeature` rows and keep the generated feature manifest beside the model:
 
 ```bash
 python -m ml.datasets.export_features \

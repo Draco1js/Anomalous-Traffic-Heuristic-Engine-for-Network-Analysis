@@ -57,6 +57,12 @@ def test_json_rule_model_scores_suspicious_flow(tmp_path: Path) -> None:
                     },
                     "unknown_service": {"weight": 0.1},
                     "long_lived_connection": {"duration_min": 600, "weight": 0.1},
+                    "failed_http_no_response": {
+                        "states": ["S0", "SH"],
+                        "http_event_count_min": 1,
+                        "response_bytes_max": 0,
+                        "weight": 0.25,
+                    },
                 },
             }
         ),
@@ -68,6 +74,21 @@ def test_json_rule_model_scores_suspicious_flow(tmp_path: Path) -> None:
     assert result.is_anomaly is True
     assert result.severity == "critical"
     assert "large outbound transfer with small response" in result.reasons
+
+
+def test_json_rule_model_scores_failed_http_no_response() -> None:
+    result = JsonRuleAnomalyModel.from_path(Path("ml/models/baseline_rules.json")).predict_one(
+        _feature(
+            service="http",
+            connection_state="S0",
+            response_bytes=0,
+            http_event_count=2,
+            weird_event_count=2,
+        )
+    )
+
+    assert result.is_anomaly is True
+    assert "HTTP session had client data but no server response" in result.reasons
 
 
 def test_load_anomaly_model_falls_back_when_artifact_is_missing(tmp_path: Path) -> None:

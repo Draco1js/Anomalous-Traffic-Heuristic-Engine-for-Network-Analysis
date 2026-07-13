@@ -25,6 +25,12 @@
     "long_lived_connection": {
       "duration_min": 600,
       "weight": 0.1
+    },
+    "failed_http_no_response": {
+      "states": ["S0", "SH"],
+      "http_event_count_min": 1,
+      "response_bytes_max": 0,
+      "weight": 0.25
     }
   }
 }
