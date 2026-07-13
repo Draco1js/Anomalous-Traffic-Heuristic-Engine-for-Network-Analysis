@@ -21,6 +21,8 @@ test-results/
 playwright-report/
 
 data/uploads/
+data/features/
+data/cic-ids-2017/
 data/zeek_logs/
 data/reports/
 zeek/logs/

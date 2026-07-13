@@ -12,6 +12,7 @@ FIXTURE = Path("tests/fixtures/pcaps/dns_query.pcap")
 SUPPLIED_FIXTURES = (
     ("arppoison.pcapng", {"conn", "dns", "http", "weird"}),
     ("ip-bogus-header-len.pcap", {"weird"}),
+    ("rat.pcap", {"conn", "dns", "http", "weird"}),
     ("sessionhijacking.pcapng", {"conn", "http", "weird"}),
 )
 

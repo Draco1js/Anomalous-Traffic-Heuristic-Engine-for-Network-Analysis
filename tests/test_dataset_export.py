@@ -1,7 +1,9 @@
 import json
 from pathlib import Path
 
+from backend.app.schemas.network import HostWindowFeature
 from ml.datasets.export_features import discover_zeek_logs, export_features
+from ml.datasets.export_pcaps import discover_pcaps, export_pcaps
 
 
 def test_export_features_writes_flowfeature_jsonl(tmp_path: Path) -> None:
@@ -123,3 +125,73 @@ def test_discover_zeek_logs_ignores_unrelated_files(tmp_path: Path) -> None:
     (logs_dir / "notes.txt").write_text("ignore", encoding="utf-8")
 
     assert discover_zeek_logs(logs_dir) == [conn_log]
+
+
+def test_discover_pcaps_finds_supported_extensions(tmp_path: Path) -> None:
+    first = tmp_path / "capture.pcap"
+    second = tmp_path / "nested" / "capture.pcapng"
+    first.write_bytes(b"pcap")
+    second.parent.mkdir()
+    second.write_bytes(b"pcapng")
+    (tmp_path / "notes.txt").write_text("ignore", encoding="utf-8")
+
+    assert discover_pcaps([tmp_path]) == [first]
+    assert discover_pcaps([tmp_path], recursive=True) == [first, second]
+
+
+def test_export_pcaps_writes_host_window_rows(monkeypatch, tmp_path: Path) -> None:
+    pcap = tmp_path / "rat.pcap"
+    pcap.write_bytes(b"pcap")
+    output = tmp_path / "host_windows.jsonl"
+
+    def fake_pcap_to_features(pcap_path, *, runner, feature_type, window_seconds):
+        assert pcap_path == pcap
+        assert feature_type == "host_window"
+        assert window_seconds == 60
+        return [
+            HostWindowFeature(
+                run_id=pcap_path.stem,
+                window_start=0,
+                window_end=60,
+                source_ip="10.0.0.5",
+                connection_count=1,
+                unique_destination_ip_count=1,
+                unique_destination_port_count=1,
+                unique_service_count=1,
+                failed_connection_count=0,
+                failed_connection_ratio=0,
+                rejected_connection_ratio=0,
+                short_connection_ratio=1,
+                zero_response_ratio=0,
+                total_origin_bytes=100,
+                total_response_bytes=50,
+                total_bytes=150,
+                outbound_inbound_byte_ratio=2,
+                mean_connection_duration=0.5,
+                maximum_connection_duration=0.5,
+                mean_interarrival_time=0,
+                interarrival_coefficient_of_variation=0,
+                dns_query_count=0,
+                unique_dns_query_count=0,
+                nxdomain_ratio=0,
+                mean_dns_query_length=0,
+                maximum_dns_query_length=0,
+                mean_dns_query_entropy=0,
+                maximum_dns_query_entropy=0,
+                txt_query_ratio=0,
+                dns_to_connection_ratio=0,
+                http_event_count=0,
+                weird_event_count=0,
+            )
+        ]
+
+    monkeypatch.setattr("ml.datasets.export_pcaps._pcap_to_features", fake_pcap_to_features)
+
+    result = export_pcaps([pcap], output)
+    rows = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
+
+    assert result.row_count == 1
+    assert result.processed_pcaps == (pcap,)
+    assert result.failed_pcaps == ()
+    assert rows[0]["run_id"] == "rat"
+    assert rows[0]["source_ip"] == "10.0.0.5"

@@ -2,7 +2,7 @@
 
 Network-level anomaly detection product built around PCAP ingestion, Zeek log extraction, feature engineering, anomaly scoring, Gemini explanations, and a browser dashboard. The default runtime product name is `A.T.H.E.N.A.`, but it is configurable.
 
-The first complete implementation targets repeatable PCAP analysis. The input layer also supports bounded live Zeek interface captures at the runner level, while continuous live monitoring jobs remain a planned orchestration layer.
+The first complete implementation targets repeatable PCAP analysis. The input layer also supports bounded live Zeek interface captures and continuous live monitor sessions that run repeated bounded Zeek capture segments.
 
 ## Current MVP
 
@@ -79,6 +79,17 @@ The default model path points at deterministic JSON rules, not a trained dataset
 To use a trained IsolationForest artifact, export `HostWindowFeature` rows and keep the generated feature manifest beside the model:
 
 ```bash
+python -m ml.datasets.export_pcaps \
+  --pcap tests/fixtures/pcaps/rat.pcap \
+  --pcap-dir /path/to/CICIDS2017/PCAPs \
+  --recursive \
+  --output data/features/host_windows.jsonl \
+  --feature-type host_window \
+  --format jsonl \
+  --window-seconds 60 \
+  --logs-root data/zeek_logs/training \
+  --skip-failed
+
 python -m ml.datasets.export_features \
   --logs-dir data/zeek_logs/run-1 \
   --output data/features/host_windows.csv \
@@ -95,6 +106,8 @@ python -m ml.training.train_isolation_forest \
 ```
 
 Set `ANOMALY_MODEL_PATH=ml/artifacts/isolation_forest.joblib` to use the trained artifact. Non-JSON model artifacts require a compatible `feature_manifest.json` beside the model; missing or incompatible manifests fail clearly instead of guessing feature order.
+
+Train the unsupervised IsolationForest primarily on known-benign host-window rows. For CICIDS2017, Monday is the best first training baseline; use attack days for validation, threshold tuning, and demo replay. The raw CICIDS PCAPs and generated Zeek logs are not required at runtime after training. Keep `ml/artifacts/isolation_forest.joblib`, `ml/artifacts/feature_manifest.json`, `ml/models/baseline_rules.json`, and enough exported feature data or scripts to reproduce the model.
 
 Flow-level exports remain available for evidence review and debugging:
 
