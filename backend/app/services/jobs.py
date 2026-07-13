@@ -18,7 +18,7 @@ class JobStore(Protocol):
     def create_job(self, pcap_id: str) -> dict:
         ...
 
-    def create_live_job(self, interface: str, duration_seconds: int) -> dict:
+    def create_live_job(self, interface: str, duration_seconds: int, monitor_session_id: str | None = None) -> dict:
         ...
 
     def get_job(self, job_id: str) -> dict:
@@ -61,10 +61,17 @@ class AnalysisJobService:
             return job
         return self.execute_job(job["id"])
 
-    def start_live_analysis(self, interface: str, duration_seconds: int = 60, *, run_inline: bool = True) -> dict:
+    def start_live_analysis(
+        self,
+        interface: str,
+        duration_seconds: int = 60,
+        *,
+        run_inline: bool = True,
+        monitor_session_id: str | None = None,
+    ) -> dict:
         # Validate before creating a durable job row.
         LiveZeekInputSource(interface, duration_seconds=duration_seconds).describe()
-        job = self.store.create_live_job(interface, duration_seconds)
+        job = self.store.create_live_job(interface, duration_seconds, monitor_session_id=monitor_session_id)
         if self.queue is not None:
             queue_job_id = self.queue.enqueue(job["id"])
             job["queue_job_id"] = queue_job_id

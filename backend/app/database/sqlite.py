@@ -76,6 +76,19 @@ class SQLiteStore:
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     FOREIGN KEY (job_id) REFERENCES analysis_jobs(id)
                 );
+
+                CREATE TABLE IF NOT EXISTS live_monitor_sessions (
+                    id TEXT PRIMARY KEY,
+                    interface TEXT NOT NULL,
+                    segment_seconds INTEGER NOT NULL,
+                    max_segments INTEGER,
+                    status TEXT NOT NULL,
+                    error TEXT,
+                    jobs_started INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    stopped_at TEXT
+                );
                 """
             )
             _ensure_job_schema(connection)
@@ -118,9 +131,11 @@ class SQLiteStore:
             )
         return self.get_job(job_id)
 
-    def create_live_job(self, interface: str, duration_seconds: int) -> dict[str, Any]:
+    def create_live_job(self, interface: str, duration_seconds: int, monitor_session_id: str | None = None) -> dict[str, Any]:
         job_id = str(uuid4())
         metadata = {"interface": interface, "duration_seconds": duration_seconds}
+        if monitor_session_id:
+            metadata["monitor_session_id"] = monitor_session_id
         with self._connect() as connection:
             connection.execute(
                 """
@@ -130,7 +145,81 @@ class SQLiteStore:
                 """,
                 (job_id, "live_zeek", interface, f"live:{interface}", _json(metadata), "queued"),
             )
+            if monitor_session_id:
+                connection.execute(
+                    """
+                    UPDATE live_monitor_sessions
+                    SET jobs_started = jobs_started + 1, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ?
+                    """,
+                    (monitor_session_id,),
+                )
         return self.get_job(job_id)
+
+    def create_live_monitor(self, interface: str, segment_seconds: int, max_segments: int | None = None) -> dict[str, Any]:
+        monitor_id = str(uuid4())
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO live_monitor_sessions
+                (id, interface, segment_seconds, max_segments, status)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (monitor_id, interface, segment_seconds, max_segments, "running"),
+            )
+        return self.get_live_monitor(monitor_id)
+
+    def list_live_monitors(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM live_monitor_sessions ORDER BY created_at DESC LIMIT ? OFFSET ?",
+                (limit, offset),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_live_monitor(self, monitor_id: str) -> dict[str, Any]:
+        with self._connect() as connection:
+            row = connection.execute("SELECT * FROM live_monitor_sessions WHERE id = ?", (monitor_id,)).fetchone()
+        if row is None:
+            raise KeyError(f"Live monitor not found: {monitor_id}")
+        return dict(row)
+
+    def request_stop_live_monitor(self, monitor_id: str) -> dict[str, Any]:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                UPDATE live_monitor_sessions
+                SET status = CASE WHEN status = 'running' THEN 'stopping' ELSE status END,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                (monitor_id,),
+            )
+        return self.get_live_monitor(monitor_id)
+
+    def mark_live_monitor_stopped(self, monitor_id: str) -> dict[str, Any]:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                UPDATE live_monitor_sessions
+                SET status = 'stopped', updated_at = CURRENT_TIMESTAMP, stopped_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                (monitor_id,),
+            )
+        return self.get_live_monitor(monitor_id)
+
+    def fail_live_monitor(self, monitor_id: str, error: str) -> dict[str, Any]:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                UPDATE live_monitor_sessions
+                SET status = 'failed', error = ?, updated_at = CURRENT_TIMESTAMP, stopped_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                (error, monitor_id),
+            )
+        return self.get_live_monitor(monitor_id)
 
     def mark_job_running(self, job_id: str) -> None:
         self._update_job(job_id, status="running")
@@ -252,6 +341,10 @@ class SQLiteStore:
                 "SELECT COUNT(*) FROM anomaly_alerts WHERE severity = 'critical'"
             ).fetchone()[0]
             zeek_findings = connection.execute("SELECT COUNT(*) FROM zeek_findings").fetchone()[0]
+            live_monitors = connection.execute("SELECT COUNT(*) FROM live_monitor_sessions").fetchone()[0]
+            active_monitors = connection.execute(
+                "SELECT COUNT(*) FROM live_monitor_sessions WHERE status IN ('running', 'stopping')"
+            ).fetchone()[0]
         return {
             "pcaps": pcap_count,
             "jobs": job_count,
@@ -260,6 +353,8 @@ class SQLiteStore:
             "alerts": alert_count,
             "critical_alerts": critical_alerts,
             "zeek_findings": zeek_findings,
+            "live_monitors": live_monitors,
+            "active_monitors": active_monitors,
         }
 
     def _update_job(self, job_id: str, **fields: Any) -> None:

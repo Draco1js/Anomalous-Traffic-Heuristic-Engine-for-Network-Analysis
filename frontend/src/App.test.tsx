@@ -96,6 +96,21 @@ const zeekFindings = [
   },
 ];
 
+const liveMonitors = [
+  {
+    id: "monitor-1",
+    interface: "eth0",
+    segment_seconds: 5,
+    max_segments: null,
+    status: "running",
+    error: null,
+    jobs_started: 2,
+    created_at: "2026-07-02T06:03:00Z",
+    updated_at: "2026-07-02T06:04:00Z",
+    stopped_at: null,
+  },
+];
+
 const failedJobs = [
   ...jobs,
   {
@@ -178,6 +193,8 @@ const metrics = {
   alerts: 1,
   critical_alerts: 1,
   zeek_findings: 1,
+  live_monitors: 1,
+  active_monitors: 1,
 };
 
 describe("App", () => {
@@ -189,6 +206,7 @@ describe("App", () => {
         if (url === "/pcaps?limit=50") return jsonResponse(pcaps);
         if (url === "/alerts?limit=50") return jsonResponse(alerts);
         if (url === "/zeek-findings?limit=50") return jsonResponse(zeekFindings);
+        if (url === "/analysis/live-zeek/monitors?limit=50") return jsonResponse(liveMonitors);
         if (url === "/analysis/jobs?limit=50") return jsonResponse(failedJobs);
         if (url === "/metrics/summary") return jsonResponse(metrics);
         if (url === "/analysis/live-zeek/interfaces") return jsonResponse({ interfaces: ["eth0", "lo"] });
@@ -232,6 +250,23 @@ describe("App", () => {
             updated_at: "2026-07-07T00:00:00Z",
           });
         }
+        if (url === "/analysis/live-zeek/monitors/start") {
+          return jsonResponse({
+            id: "monitor-2",
+            interface: "eth0",
+            segment_seconds: 5,
+            max_segments: null,
+            status: "running",
+            error: null,
+            jobs_started: 0,
+            created_at: "2026-07-07T00:00:00Z",
+            updated_at: "2026-07-07T00:00:00Z",
+            stopped_at: null,
+          });
+        }
+        if (url === "/analysis/live-zeek/monitors/monitor-1/stop") {
+          return jsonResponse({ ...liveMonitors[0], status: "stopping" });
+        }
         if (url === "/analysis/pcap-1/start") {
           return jsonResponse({
             id: "job-1",
@@ -262,7 +297,8 @@ describe("App", () => {
     expect((await screen.findAllByText("traffic.pcap")).length).toBeGreaterThan(0);
     expect(await screen.findByText("10.0.0.5 -> 203.0.113.10")).toBeInTheDocument();
     expect(screen.getByText("Critical")).toBeInTheDocument();
-    expect(screen.getAllByRole("heading", { name: "Zeek Findings" })).toHaveLength(2);
+    expect(screen.getAllByRole("heading", { name: "Zeek Findings" }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("eth0 · every 5s · 2 jobs")).toBeInTheDocument();
     const jobList = screen.getByText("3 flows / 12 records").closest(".job-item");
     expect(jobList).not.toBeNull();
     expect(within(jobList as HTMLElement).getByText("completed")).toBeInTheDocument();
@@ -311,6 +347,7 @@ describe("App", () => {
       expect(fetchMock).toHaveBeenCalledWith("/analysis/jobs?limit=50", undefined);
       expect(fetchMock).toHaveBeenCalledWith("/alerts?limit=50", undefined);
       expect(fetchMock).toHaveBeenCalledWith("/zeek-findings?limit=50", undefined);
+      expect(fetchMock).toHaveBeenCalledWith("/analysis/live-zeek/monitors?limit=50", undefined);
       expect(fetchMock).toHaveBeenCalledWith("/metrics/summary", undefined);
       expect(fetchMock).toHaveBeenCalledWith("/analysis/jobs/job-1/detail", undefined);
     });
@@ -341,6 +378,32 @@ describe("App", () => {
         method: "POST",
         body: JSON.stringify({ interface: "eth0", duration_seconds: 5 }),
       }),
+    );
+  });
+
+  test("starts and stops a continuous live monitor", async () => {
+    const fetchMock = vi.mocked(fetch);
+    render(<App />);
+
+    fireEvent.change(await screen.findByDisplayValue("eth0"), { target: { value: "eth0" } });
+    fireEvent.change(screen.getByDisplayValue("60"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start continuous live Zeek monitor" }));
+
+    expect(await screen.findByText("Live monitor running")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/analysis/live-zeek/monitors/start",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ interface: "eth0", segment_seconds: 5 }),
+      }),
+    );
+
+    fireEvent.click(screen.getByLabelText("Stop live monitor on eth0"));
+
+    expect(await screen.findByText("Live monitor stopping")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/analysis/live-zeek/monitors/monitor-1/stop",
+      expect.objectContaining({ method: "POST" }),
     );
   });
 

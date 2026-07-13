@@ -4,6 +4,8 @@ import type {
   CaptureInterfaces,
   JobDetail,
   LiveAnalysisRequest,
+  LiveMonitorRequest,
+  LiveMonitorSession,
   MetricsSummary,
   PcapRecord,
   ZeekFinding,
@@ -55,6 +57,24 @@ export function startLiveAnalysis(payload: LiveAnalysisRequest): Promise<Analysi
 
 export function listCaptureInterfaces(): Promise<CaptureInterfaces> {
   return request<CaptureInterfaces>("/analysis/live-zeek/interfaces");
+}
+
+export function listLiveMonitors(): Promise<LiveMonitorSession[]> {
+  return request<LiveMonitorSession[]>("/analysis/live-zeek/monitors?limit=50");
+}
+
+export function startLiveMonitor(payload: LiveMonitorRequest): Promise<LiveMonitorSession> {
+  return request<LiveMonitorSession>("/analysis/live-zeek/monitors/start", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function stopLiveMonitor(monitorId: string): Promise<LiveMonitorSession> {
+  return request<LiveMonitorSession>(`/analysis/live-zeek/monitors/${monitorId}/stop`, {
+    method: "POST",
+  });
 }
 
 export function getJob(jobId: string): Promise<AnalysisJob> {

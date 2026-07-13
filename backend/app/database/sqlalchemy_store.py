@@ -75,6 +75,21 @@ class ZeekFindingRow(Base):
     created_at: Mapped[Any] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+class LiveMonitorSessionRow(Base):
+    __tablename__ = "live_monitor_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    interface: Mapped[str] = mapped_column(String(255), nullable=False)
+    segment_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_segments: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    error: Mapped[str | None] = mapped_column(Text)
+    jobs_started: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[Any] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[Any] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    stopped_at: Mapped[Any | None] = mapped_column(DateTime(timezone=True))
+
+
 class SQLAlchemyStore:
     def __init__(self, url: str) -> None:
         if url.startswith("sqlite"):
@@ -126,8 +141,10 @@ class SQLAlchemyStore:
             session.commit()
         return self.get_job(job.id)
 
-    def create_live_job(self, interface: str, duration_seconds: int) -> dict[str, Any]:
+    def create_live_job(self, interface: str, duration_seconds: int, monitor_session_id: str | None = None) -> dict[str, Any]:
         metadata = {"interface": interface, "duration_seconds": duration_seconds}
+        if monitor_session_id:
+            metadata["monitor_session_id"] = monitor_session_id
         job = AnalysisJobRow(
             id=str(uuid4()),
             pcap_id=None,
@@ -139,8 +156,64 @@ class SQLAlchemyStore:
         )
         with self.session_factory() as session:
             session.add(job)
+            if monitor_session_id:
+                monitor = session.get(LiveMonitorSessionRow, monitor_session_id)
+                if monitor is not None:
+                    monitor.jobs_started += 1
             session.commit()
         return self.get_job(job.id)
+
+    def create_live_monitor(self, interface: str, segment_seconds: int, max_segments: int | None = None) -> dict[str, Any]:
+        monitor = LiveMonitorSessionRow(
+            id=str(uuid4()),
+            interface=interface,
+            segment_seconds=segment_seconds,
+            max_segments=max_segments,
+            status="running",
+        )
+        with self.session_factory() as session:
+            session.add(monitor)
+            session.commit()
+        return self.get_live_monitor(monitor.id)
+
+    def list_live_monitors(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
+        with self.session_factory() as session:
+            rows = session.scalars(
+                select(LiveMonitorSessionRow).order_by(LiveMonitorSessionRow.created_at.desc()).limit(limit).offset(offset)
+            ).all()
+        return [_live_monitor_dict(row) for row in rows]
+
+    def get_live_monitor(self, monitor_id: str) -> dict[str, Any]:
+        with self.session_factory() as session:
+            row = session.get(LiveMonitorSessionRow, monitor_id)
+        if row is None:
+            raise KeyError(f"Live monitor not found: {monitor_id}")
+        return _live_monitor_dict(row)
+
+    def request_stop_live_monitor(self, monitor_id: str) -> dict[str, Any]:
+        with self.session_factory() as session:
+            monitor = _get_live_monitor_row(session, monitor_id)
+            if monitor.status == "running":
+                monitor.status = "stopping"
+            session.commit()
+        return self.get_live_monitor(monitor_id)
+
+    def mark_live_monitor_stopped(self, monitor_id: str) -> dict[str, Any]:
+        with self.session_factory() as session:
+            monitor = _get_live_monitor_row(session, monitor_id)
+            monitor.status = "stopped"
+            monitor.stopped_at = func.now()
+            session.commit()
+        return self.get_live_monitor(monitor_id)
+
+    def fail_live_monitor(self, monitor_id: str, error: str) -> dict[str, Any]:
+        with self.session_factory() as session:
+            monitor = _get_live_monitor_row(session, monitor_id)
+            monitor.status = "failed"
+            monitor.error = error
+            monitor.stopped_at = func.now()
+            session.commit()
+        return self.get_live_monitor(monitor_id)
 
     def mark_job_running(self, job_id: str) -> None:
         self._update_job(job_id, status="running")
@@ -252,6 +325,15 @@ class SQLAlchemyStore:
                 or 0
             )
             zeek_findings = session.scalar(select(func.count()).select_from(ZeekFindingRow)) or 0
+            live_monitors = session.scalar(select(func.count()).select_from(LiveMonitorSessionRow)) or 0
+            active_monitors = (
+                session.scalar(
+                    select(func.count())
+                    .select_from(LiveMonitorSessionRow)
+                    .where(LiveMonitorSessionRow.status.in_(("running", "stopping")))
+                )
+                or 0
+            )
         return {
             "pcaps": pcap_count,
             "jobs": job_count,
@@ -260,6 +342,8 @@ class SQLAlchemyStore:
             "alerts": alert_count,
             "critical_alerts": critical_alerts,
             "zeek_findings": zeek_findings,
+            "live_monitors": live_monitors,
+            "active_monitors": active_monitors,
         }
 
     def _update_job(self, job_id: str, **fields: Any) -> None:
@@ -275,6 +359,13 @@ def _get_job_row(session: Session, job_id: str) -> AnalysisJobRow:
     if job is None:
         raise KeyError(f"Job not found: {job_id}")
     return job
+
+
+def _get_live_monitor_row(session: Session, monitor_id: str) -> LiveMonitorSessionRow:
+    monitor = session.get(LiveMonitorSessionRow, monitor_id)
+    if monitor is None:
+        raise KeyError(f"Live monitor not found: {monitor_id}")
+    return monitor
 
 
 def _json(value: Any) -> str:
@@ -318,6 +409,21 @@ def _job_dict(row: AnalysisJobRow, *, include_detail: bool = False) -> dict[str,
     if include_detail:
         payload["analysis_detail"] = json.loads(row.analysis_detail_json) if row.analysis_detail_json else _empty_analysis_detail()
     return payload
+
+
+def _live_monitor_dict(row: LiveMonitorSessionRow) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "interface": row.interface,
+        "segment_seconds": row.segment_seconds,
+        "max_segments": row.max_segments,
+        "status": row.status,
+        "error": row.error,
+        "jobs_started": row.jobs_started,
+        "created_at": str(row.created_at),
+        "updated_at": str(row.updated_at),
+        "stopped_at": str(row.stopped_at) if row.stopped_at else None,
+    }
 
 
 def _alert_dict(row: AnomalyAlertRow) -> dict[str, Any]:

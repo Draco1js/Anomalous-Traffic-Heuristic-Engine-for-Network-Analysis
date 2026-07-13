@@ -13,9 +13,22 @@ test.beforeEach(async ({ page }) => {
   });
   await page.route("**/alerts?limit=50", async (route) => route.fulfill({ json: [] }));
   await page.route("**/zeek-findings?limit=50", async (route) => route.fulfill({ json: [] }));
+  await page.route("**/analysis/live-zeek/monitors?limit=50", async (route) => route.fulfill({ json: [] }));
   await page.route("**/analysis/live-zeek/interfaces", async (route) => route.fulfill({ json: { interfaces: ["eth0", "lo"] } }));
   await page.route("**/metrics/summary", async (route) => {
-    await route.fulfill({ json: { pcaps: 2, jobs: 2, active_jobs: 0, failed_jobs: 1, alerts: 0, critical_alerts: 0, zeek_findings: 0 } });
+    await route.fulfill({
+      json: {
+        pcaps: 2,
+        jobs: 2,
+        active_jobs: 0,
+        failed_jobs: 1,
+        alerts: 0,
+        critical_alerts: 0,
+        zeek_findings: 0,
+        live_monitors: 0,
+        active_monitors: 0,
+      },
+    });
   });
   await page.route("**/analysis/jobs?limit=50", async (route) => {
     await route.fulfill({
@@ -41,6 +54,36 @@ test.beforeEach(async ({ page }) => {
           updated_at: "2026-07-02T06:24:00Z",
         },
       ],
+    });
+  });
+  await page.route("**/analysis/jobs/job-1/detail", async (route) => {
+    await route.fulfill({
+      json: {
+        id: "job-1",
+        pcap_id: "pcap-1",
+        input_kind: "pcap",
+        input_location: "data/uploads/one.pcap",
+        display_name: longName,
+        input_metadata: {},
+        status: "completed",
+        error: null,
+        total_records: 2,
+        total_flows: 1,
+        created_at: "2026-07-02T07:15:00Z",
+        updated_at: "2026-07-02T07:15:00Z",
+        alerts: [],
+        zeek_findings: [],
+        analysis_detail: {
+          input: null,
+          zeek_logs: [],
+          zeek_records: [],
+          zeek_findings: [],
+          flow_features: [],
+          host_window_features: [],
+          alert_count: 0,
+          finding_count: 0,
+        },
+      },
     });
   });
 });

@@ -227,6 +227,52 @@ def test_start_live_analysis_endpoint_uses_live_job_service(tmp_path) -> None:
     del app.state.job_service
 
 
+def test_live_monitor_routes_start_list_and_stop(tmp_path) -> None:
+    store = SQLiteStore(tmp_path / "api.sqlite3")
+
+    class FakeLiveMonitorService:
+        def __init__(self) -> None:
+            self.started_with = None
+            self.ran: list[str] = []
+            self.stopped: list[str] = []
+
+        def start_monitor(self, interface: str, *, segment_seconds: int = 60, max_segments: int | None = None):
+            self.started_with = (interface, segment_seconds, max_segments)
+            return store.create_live_monitor(interface, segment_seconds, max_segments=max_segments)
+
+        def run_monitor(self, monitor_id: str):
+            self.ran.append(monitor_id)
+            return store.mark_live_monitor_stopped(monitor_id)
+
+        def stop_monitor(self, monitor_id: str):
+            self.stopped.append(monitor_id)
+            return store.request_stop_live_monitor(monitor_id)
+
+    app.state.store = store
+    fake_service = FakeLiveMonitorService()
+    app.state.live_monitor_service = fake_service
+    client = TestClient(app)
+
+    started = client.post(
+        "/analysis/live-zeek/monitors/start",
+        json={"interface": "en0", "segment_seconds": 5, "max_segments": 1},
+    )
+    monitor_id = started.json()["id"]
+    listed = client.get("/analysis/live-zeek/monitors")
+    stopped = client.post(f"/analysis/live-zeek/monitors/{monitor_id}/stop")
+
+    assert started.status_code == 200
+    assert fake_service.started_with == ("en0", 5, 1)
+    assert fake_service.ran == [monitor_id]
+    assert listed.status_code == 200
+    assert listed.json()[0]["id"] == monitor_id
+    assert stopped.status_code == 200
+    assert fake_service.stopped == [monitor_id]
+
+    del app.state.store
+    del app.state.live_monitor_service
+
+
 def test_list_endpoints_reject_excessive_limits(tmp_path) -> None:
     store = SQLiteStore(tmp_path / "api.sqlite3")
     app.state.store = store

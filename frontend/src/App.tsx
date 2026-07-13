@@ -12,6 +12,7 @@ import {
   Play,
   RefreshCw,
   ShieldAlert,
+  Square,
   Sun,
   UploadCloud,
   XCircle,
@@ -24,13 +25,25 @@ import {
   listCaptureInterfaces,
   listZeekFindings,
   listJobs,
+  listLiveMonitors,
   listPcaps,
   startAnalysis,
   startLiveAnalysis,
+  startLiveMonitor,
+  stopLiveMonitor,
   uploadPcap,
 } from "./api/client";
 import { APP_NAME, APP_SUBTITLE } from "./config";
-import type { AlertRecord, AnalysisJob, JobDetail, JobStatus, MetricsSummary, Severity, ZeekFinding } from "./types";
+import type {
+  AlertRecord,
+  AnalysisJob,
+  JobDetail,
+  JobStatus,
+  LiveMonitorSession,
+  MetricsSummary,
+  Severity,
+  ZeekFinding,
+} from "./types";
 import "./style.css";
 
 const queryClient = new QueryClient({
@@ -77,6 +90,7 @@ function Dashboard() {
   const zeekFindingsQuery = useQuery({ queryKey: ["zeek-findings"], queryFn: listZeekFindings, refetchInterval: 5000 });
   const metricsQuery = useQuery({ queryKey: ["metrics"], queryFn: getMetricsSummary, refetchInterval: 5000 });
   const interfacesQuery = useQuery({ queryKey: ["capture-interfaces"], queryFn: listCaptureInterfaces });
+  const liveMonitorsQuery = useQuery({ queryKey: ["live-monitors"], queryFn: listLiveMonitors, refetchInterval: 5000 });
   const selectedAlertQuery = useQuery({
     queryKey: ["alert", selectedAlertId],
     queryFn: () => getAlert(selectedAlertId as string),
@@ -96,6 +110,7 @@ function Dashboard() {
   const pcaps = pcapsQuery.data ?? [];
   const alerts = alertsQuery.data ?? [];
   const zeekFindings = zeekFindingsQuery.data ?? [];
+  const liveMonitors = liveMonitorsQuery.data ?? [];
   const captureInterfaces = interfacesQuery.data?.interfaces ?? [];
   const selectedPcap = pcaps.find((pcap) => pcap.id === selectedPcapId) ?? pcaps[0] ?? null;
 
@@ -148,15 +163,37 @@ function Dashboard() {
     onError: (error) => setNotice(error instanceof Error ? error.message : "Live capture failed to start"),
   });
 
+  const liveMonitorMutation = useMutation({
+    mutationFn: startLiveMonitor,
+    onSuccess: (monitor) => {
+      setNotice(`Live monitor ${monitor.status}`);
+      void queryClient.invalidateQueries({ queryKey: ["live-monitors"] });
+      void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      void queryClient.invalidateQueries({ queryKey: ["metrics"] });
+    },
+    onError: (error) => setNotice(error instanceof Error ? error.message : "Live monitor failed to start"),
+  });
+
+  const stopMonitorMutation = useMutation({
+    mutationFn: stopLiveMonitor,
+    onSuccess: (monitor) => {
+      setNotice(`Live monitor ${monitor.status}`);
+      void queryClient.invalidateQueries({ queryKey: ["live-monitors"] });
+      void queryClient.invalidateQueries({ queryKey: ["metrics"] });
+    },
+    onError: (error) => setNotice(error instanceof Error ? error.message : "Live monitor stop failed"),
+  });
+
   const summary = useMemo(
-    () => buildSummary(metricsQuery.data, pcaps.length, alerts.length, zeekFindings.length, jobs),
-    [metricsQuery.data, pcaps.length, alerts.length, zeekFindings.length, jobs],
+    () => buildSummary(metricsQuery.data, pcaps.length, alerts.length, zeekFindings.length, liveMonitors, jobs),
+    [metricsQuery.data, pcaps.length, alerts.length, zeekFindings.length, liveMonitors, jobs],
   );
   const isRefreshing =
     pcapsQuery.isFetching
     || jobsQuery.isFetching
     || alertsQuery.isFetching
     || zeekFindingsQuery.isFetching
+    || liveMonitorsQuery.isFetching
     || metricsQuery.isFetching
     || selectedAlertQuery.isFetching
     || selectedJobQuery.isFetching;
@@ -167,6 +204,7 @@ function Dashboard() {
       jobsQuery.refetch(),
       alertsQuery.refetch(),
       zeekFindingsQuery.refetch(),
+      liveMonitorsQuery.refetch(),
       metricsQuery.refetch(),
       interfacesQuery.refetch(),
       selectedAlertId ? selectedAlertQuery.refetch() : Promise.resolve(),
@@ -227,6 +265,7 @@ function Dashboard() {
         <Metric label="Findings" value={summary.zeekFindings} icon={<FileSearch size={20} />} />
         <Metric label="Critical" value={summary.critical} icon={<AlertTriangle size={20} />} tone="danger" />
         <Metric label="Active Jobs" value={summary.activeJobs} icon={<Clock3 size={20} />} />
+        <Metric label="Live Monitors" value={summary.activeMonitors} icon={<Activity size={20} />} />
       </section>
 
       <section className="panel insights-panel" aria-label="Operational charts">
@@ -270,7 +309,7 @@ function Dashboard() {
           </section>
 
           <section className="panel live-panel">
-            <PanelHeader title="Live Zeek Capture" />
+            <PanelHeader title="Live Zeek" />
             <div className="live-controls">
               <label>
                 <span>Interface</span>
@@ -305,8 +344,31 @@ function Dashboard() {
                 onClick={() => liveMutation.mutate({ interface: liveInterface.trim(), duration_seconds: liveDuration })}
               >
                 {liveMutation.isPending ? <Loader2 className="spin" size={18} aria-hidden="true" /> : <Activity size={18} aria-hidden="true" />}
-                Capture
+                Capture Once
               </button>
+              <button
+                type="button"
+                aria-label="Start continuous live Zeek monitor"
+                disabled={liveMonitorMutation.isPending || !liveInterface.trim()}
+                onClick={() => liveMonitorMutation.mutate({ interface: liveInterface.trim(), segment_seconds: liveDuration })}
+              >
+                {liveMonitorMutation.isPending ? <Loader2 className="spin" size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
+                Monitor
+              </button>
+            </div>
+            <div className="monitor-list">
+              {liveMonitors.length ? (
+                liveMonitors.map((monitor) => (
+                  <MonitorItem
+                    key={monitor.id}
+                    monitor={monitor}
+                    stopPending={stopMonitorMutation.isPending}
+                    onStop={() => stopMonitorMutation.mutate(monitor.id)}
+                  />
+                ))
+              ) : (
+                <EmptyState text={liveMonitorsQuery.isLoading ? "Loading live monitors" : "No live monitors recorded"} />
+              )}
             </div>
           </section>
 
@@ -543,6 +605,30 @@ function JobItem({ job, selected, onSelect }: { job: AnalysisJob; selected: bool
   );
 }
 
+function MonitorItem({ monitor, stopPending, onStop }: { monitor: LiveMonitorSession; stopPending: boolean; onStop: () => void }) {
+  const canStop = monitor.status === "running" || monitor.status === "stopping";
+  return (
+    <div className="monitor-item">
+      <StatusIcon status={monitor.status === "failed" ? "failed" : monitor.status === "stopped" ? "completed" : "running"} />
+      <div>
+        <strong>{monitor.status}</strong>
+        <span>{monitor.interface} · every {monitor.segment_seconds}s · {monitor.jobs_started} jobs</span>
+        {monitor.error ? <em>{summarizeJobError(monitor.error)}</em> : null}
+      </div>
+      <button
+        className="icon-button"
+        type="button"
+        disabled={!canStop || stopPending}
+        onClick={onStop}
+        aria-label={`Stop live monitor on ${monitor.interface}`}
+        title={`Stop live monitor on ${monitor.interface}`}
+      >
+        {stopPending && canStop ? <Loader2 className="spin" size={18} aria-hidden="true" /> : <Square size={16} aria-hidden="true" />}
+      </button>
+    </div>
+  );
+}
+
 function StatusIcon({ status }: { status: JobStatus }) {
   if (status === "completed") return <CheckCircle2 className="success" size={18} aria-hidden="true" />;
   if (status === "failed") return <XCircle className="danger-text" size={18} aria-hidden="true" />;
@@ -735,13 +821,22 @@ function EmptyState({ text }: { text: string }) {
   return <div className="empty-state">{text}</div>;
 }
 
-function buildSummary(metrics: MetricsSummary | undefined, pcapCount: number, alertCount: number, findingCount: number, jobs: AnalysisJob[]) {
+function buildSummary(
+  metrics: MetricsSummary | undefined,
+  pcapCount: number,
+  alertCount: number,
+  findingCount: number,
+  liveMonitors: LiveMonitorSession[],
+  jobs: AnalysisJob[],
+) {
   return {
     pcaps: metrics?.pcaps ?? pcapCount,
     alerts: metrics?.alerts ?? alertCount,
     zeekFindings: metrics?.zeek_findings ?? findingCount,
     critical: metrics?.critical_alerts ?? 0,
     activeJobs: metrics?.active_jobs ?? jobs.filter((job) => job.status === "queued" || job.status === "running").length,
+    activeMonitors:
+      metrics?.active_monitors ?? liveMonitors.filter((monitor) => monitor.status === "running" || monitor.status === "stopping").length,
   };
 }
 

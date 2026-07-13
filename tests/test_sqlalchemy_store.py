@@ -91,6 +91,24 @@ def test_sqlalchemy_store_creates_live_job(tmp_path: Path) -> None:
     assert job["input_metadata"] == {"interface": "en0", "duration_seconds": 5}
 
 
+def test_sqlalchemy_store_creates_and_stops_live_monitor(tmp_path: Path) -> None:
+    store = SQLAlchemyStore(f"sqlite:///{tmp_path / 'store.sqlite3'}")
+
+    monitor = store.create_live_monitor("en0", 5, max_segments=2)
+    job = store.create_live_job("en0", 5, monitor_session_id=monitor["id"])
+    stopping = store.request_stop_live_monitor(monitor["id"])
+    stopped = store.mark_live_monitor_stopped(monitor["id"])
+    summary = store.metrics_summary()
+
+    assert monitor["status"] == "running"
+    assert job["input_metadata"]["monitor_session_id"] == monitor["id"]
+    assert stopping["status"] == "stopping"
+    assert stopped["status"] == "stopped"
+    assert stopped["jobs_started"] == 1
+    assert summary["live_monitors"] == 1
+    assert summary["active_monitors"] == 0
+
+
 def test_sqlalchemy_store_lists_jobs_with_limit_and_summary(tmp_path: Path) -> None:
     store = SQLAlchemyStore(f"sqlite:///{tmp_path / 'store.sqlite3'}")
     pcap = store.create_pcap("traffic.pcap", tmp_path / "traffic.pcap")
@@ -108,3 +126,5 @@ def test_sqlalchemy_store_lists_jobs_with_limit_and_summary(tmp_path: Path) -> N
     assert summary["active_jobs"] == 1
     assert summary["failed_jobs"] == 1
     assert summary["zeek_findings"] == 0
+    assert summary["live_monitors"] == 0
+    assert summary["active_monitors"] == 0

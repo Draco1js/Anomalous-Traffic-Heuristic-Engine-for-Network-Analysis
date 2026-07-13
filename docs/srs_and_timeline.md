@@ -29,8 +29,8 @@ The system captures network traffic or accepts manual PCAP captures, uses Zeek t
 
 1. Network Parsing Layer
    Status: Partial.
-   Complete: PCAP upload, Zeek JSON log extraction, Zeek parser, deterministic PCAP fixture, supplied sample PCAP fixtures, Docker E2E PCAP analysis, bounded `live_zeek` interface capture runner, live analysis API/job path, persisted Zeek findings, dashboard live capture controls.
-   Remaining: continuous Zeek log tailing and live-source filters.
+   Complete: PCAP upload, Zeek JSON log extraction, Zeek parser, deterministic PCAP fixture, supplied sample PCAP fixtures, Docker E2E PCAP analysis, bounded `live_zeek` interface capture runner, live analysis API/job path, segment-based continuous live monitor sessions, persisted Zeek findings, dashboard live capture controls.
+   Remaining: process-supervised live monitoring restart recovery and live-source filters.
 
 2. ML Layer
    Status: Mostly complete for POC.
@@ -44,7 +44,7 @@ The system captures network traffic or accepts manual PCAP captures, uses Zeek t
 
 4. Dashboard Layer
    Status: Partial.
-   Complete: PCAP upload, job history, alert feed, Zeek findings feed, severity summary, operational charts, alert detail, explanation text, flow evidence, host-window evidence, raw Zeek record review.
+   Complete: PCAP upload, bounded live capture, continuous live monitor start/stop controls, job history, alert feed, Zeek findings feed, severity summary, operational charts, alert detail, explanation text, flow evidence, host-window evidence, raw Zeek record review.
    Remaining: model evaluation metrics and live source filters.
 
 5. Security And Operations
@@ -70,11 +70,11 @@ Completed from the target plan:
 2. Week 2 core engine: SQLite/Postgres stores, migrations, API endpoints, Redis/RQ worker, host-window IsolationForest artifact path with saved feature manifest.
 3. Week 3 UI/LLM: React dashboard plus Gemini/fallback structured explanation support exist.
 4. Week 4 PCAP E2E: Docker Compose E2E test confirms real PCAP upload, Zeek extraction, worker execution, and completed job.
-5. Week 5 partial packaging: Docker Compose, docs, tests, security headers, persisted Zeek findings, and dashboard evidence review exist.
+5. Week 5 partial packaging: Docker Compose, docs, tests, security headers, persisted Zeek findings, segment-based continuous monitoring, and dashboard evidence review exist.
 
 Highest priority remaining work:
 
-1. Continuous live Zeek log tailing and dashboard source filters.
+1. Live monitoring restart recovery and dashboard source filters.
 2. Model evaluation panels.
 3. Threshold tuning on standard datasets.
 4. Auth/RBAC and rate limiting for any non-local deployment.

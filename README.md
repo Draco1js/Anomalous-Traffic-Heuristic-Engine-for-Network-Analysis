@@ -8,6 +8,7 @@ The first complete implementation targets repeatable PCAP analysis. The input la
 
 - Parse Zeek JSON logs.
 - Run Zeek against uploaded PCAPs and bounded live interface captures.
+- Run continuous live monitoring sessions as repeated bounded Zeek capture segments.
 - Convert Zeek records into flow-level evidence and source-host-window behavioral features.
 - Score flows with a deterministic baseline anomaly model.
 - Load a trained host-window IsolationForest artifact or JSON rule artifact, with fallback behavior for missing default artifacts.
@@ -47,6 +48,10 @@ GET  /pcaps
 GET  /pcaps/{pcap_id}
 GET  /analysis/live-zeek/interfaces
 POST /analysis/live-zeek/start
+POST /analysis/live-zeek/monitors/start
+GET  /analysis/live-zeek/monitors
+GET  /analysis/live-zeek/monitors/{monitor_id}
+POST /analysis/live-zeek/monitors/{monitor_id}/stop
 POST /analysis/{pcap_id}/start
 GET  /analysis/jobs
 GET  /analysis/jobs/{job_id}
@@ -124,6 +129,16 @@ curl http://localhost:8000/analysis/live-zeek/interfaces
 curl -X POST http://localhost:8000/analysis/live-zeek/start \
   -H "Content-Type: application/json" \
   -d '{"interface":"eth0","duration_seconds":60}'
+```
+
+Continuous live monitoring creates repeated bounded capture jobs until stopped:
+
+```bash
+curl -X POST http://localhost:8000/analysis/live-zeek/monitors/start \
+  -H "Content-Type: application/json" \
+  -d '{"interface":"eth0","segment_seconds":60}'
+
+curl -X POST http://localhost:8000/analysis/live-zeek/monitors/{monitor_id}/stop
 ```
 
 Run the Docker demo E2E test against the Compose stack with:

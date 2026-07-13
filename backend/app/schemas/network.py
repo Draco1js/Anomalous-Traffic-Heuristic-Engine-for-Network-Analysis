@@ -11,6 +11,7 @@ InputKind = Literal["pcap", "live_zeek"]
 JobStatus = Literal["queued", "running", "completed", "failed"]
 Severity = Literal["low", "medium", "high", "critical"]
 FindingSeverity = Literal["informational", "warning"]
+LiveMonitorStatus = Literal["running", "stopping", "stopped", "failed"]
 
 
 @dataclass(frozen=True)

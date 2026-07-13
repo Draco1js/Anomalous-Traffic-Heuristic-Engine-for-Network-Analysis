@@ -1,6 +1,7 @@
 export type JobStatus = "queued" | "running" | "completed" | "failed";
 export type Severity = "low" | "medium" | "high" | "critical";
 export type FindingSeverity = "informational" | "warning";
+export type LiveMonitorStatus = "running" | "stopping" | "stopped" | "failed";
 
 export interface PcapRecord {
   id: string;
@@ -30,6 +31,24 @@ export interface LiveAnalysisRequest {
   duration_seconds: number;
 }
 
+export interface LiveMonitorRequest {
+  interface: string;
+  segment_seconds: number;
+}
+
+export interface LiveMonitorSession {
+  id: string;
+  interface: string;
+  segment_seconds: number;
+  max_segments: number | null;
+  status: LiveMonitorStatus;
+  error: string | null;
+  jobs_started: number;
+  created_at: string;
+  updated_at: string;
+  stopped_at: string | null;
+}
+
 export interface CaptureInterfaces {
   interfaces: string[];
 }
@@ -42,6 +61,8 @@ export interface MetricsSummary {
   alerts: number;
   critical_alerts: number;
   zeek_findings: number;
+  live_monitors: number;
+  active_monitors: number;
 }
 
 export interface FlowEvidence {

@@ -187,7 +187,7 @@ button,
 
 .metrics-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 14px;
   margin-top: 18px;
 }
@@ -427,7 +427,7 @@ button:disabled {
 
 .live-controls {
   display: grid;
-  grid-template-columns: minmax(120px, 1fr) 110px auto;
+  grid-template-columns: minmax(120px, 1fr) 110px auto auto;
   gap: 12px;
   padding: 16px;
 }
@@ -458,7 +458,8 @@ button:disabled {
 
 .list-table,
 .alert-table,
-.job-list {
+.job-list,
+.monitor-list {
   display: grid;
 }
 
@@ -525,6 +526,45 @@ small {
   background: var(--surface);
   color: var(--text);
   text-align: left;
+}
+
+.monitor-item {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 40px;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 14px 16px;
+  border-top: 1px solid var(--border-soft);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.monitor-item div {
+  display: grid;
+  min-width: 0;
+}
+
+.monitor-item strong {
+  color: var(--text-strong);
+}
+
+.monitor-item span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monitor-item em {
+  margin-top: 6px;
+  color: var(--danger);
+  font-size: 12px;
+  font-style: normal;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .job-item:hover {
@@ -611,10 +651,15 @@ small {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-width: 0;
 }
 
 .detail-head strong {
+  min-width: 0;
+  overflow: hidden;
   color: var(--text-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .evidence-grid {
@@ -799,10 +844,6 @@ dd {
 @media (max-width: 1180px) {
   .workspace {
     grid-template-columns: 1fr;
-  }
-
-  .metrics-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .insights-grid {

@@ -15,7 +15,7 @@ def test_alembic_initial_migration_creates_expected_tables_and_indexes(tmp_path:
     engine = create_engine(url, future=True)
     inspector = inspect(engine)
 
-    assert {"pcaps", "analysis_jobs", "anomaly_alerts", "zeek_findings", "alembic_version"}.issubset(
+    assert {"pcaps", "analysis_jobs", "anomaly_alerts", "zeek_findings", "live_monitor_sessions", "alembic_version"}.issubset(
         set(inspector.get_table_names())
     )
     assert _index_names(inspector, "analysis_jobs") >= {
@@ -34,6 +34,11 @@ def test_alembic_initial_migration_creates_expected_tables_and_indexes(tmp_path:
         "ix_zeek_findings_name",
         "ix_zeek_findings_severity",
     }
+    assert _index_names(inspector, "live_monitor_sessions") >= {
+        "ix_live_monitor_sessions_created_at",
+        "ix_live_monitor_sessions_interface",
+        "ix_live_monitor_sessions_status",
+    }
     assert _column_names(inspector, "analysis_jobs") >= {
         "input_kind",
         "input_location",
@@ -45,7 +50,7 @@ def test_alembic_initial_migration_creates_expected_tables_and_indexes(tmp_path:
     with engine.connect() as connection:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
 
-    assert version == "0004_zeek_findings"
+    assert version == "0005_live_monitor_sessions"
 
 
 def test_sqlalchemy_store_uses_migrations_for_schema_bootstrap(tmp_path: Path) -> None:
@@ -69,13 +74,14 @@ def test_alembic_initial_migration_versions_legacy_metadata_schema(tmp_path: Pat
     inspector = inspect(engine)
     assert "alembic_version" in inspector.get_table_names()
     assert "zeek_findings" in inspector.get_table_names()
+    assert "live_monitor_sessions" in inspector.get_table_names()
     assert "ix_analysis_jobs_status" in _index_names(inspector, "analysis_jobs")
     assert _column_names(inspector, "analysis_jobs") >= {"input_kind", "input_location", "display_name", "analysis_detail_json"}
 
     with engine.connect() as connection:
         version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
 
-    assert version == "0004_zeek_findings"
+    assert version == "0005_live_monitor_sessions"
 
 
 def _index_names(inspector, table_name: str) -> set[str]:

@@ -12,6 +12,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from backend.app.core.config import app_name, cors_origins, max_upload_bytes, queue_mode, trusted_hosts
 from backend.app.database.factory import create_store
 from backend.app.services.jobs import AnalysisJobService
+from backend.app.services.live_monitor import LiveMonitorService
 from backend.app.services.queue import RQAnalysisQueue
 from backend.app.services.zeek import list_capture_interfaces
 
@@ -34,6 +35,12 @@ SAFE_FILENAME_PATTERN = re.compile(r"[^A-Za-z0-9_.-]+")
 class LiveAnalysisRequest(BaseModel):
     interface: str = Field(min_length=1, max_length=64)
     duration_seconds: int = Field(default=60, ge=1, le=3600)
+
+
+class LiveMonitorRequest(BaseModel):
+    interface: str = Field(min_length=1, max_length=64)
+    segment_seconds: int = Field(default=60, ge=1, le=3600)
+    max_segments: int | None = Field(default=None, ge=1, le=10000)
 
 
 @app.middleware("http")
@@ -61,6 +68,12 @@ def get_job_service() -> AnalysisJobService:
         return app.state.job_service
     queue = RQAnalysisQueue() if queue_mode() == "redis" else None
     return AnalysisJobService(get_store(), queue=queue)
+
+
+def get_live_monitor_service() -> LiveMonitorService:
+    if hasattr(app.state, "live_monitor_service"):
+        return app.state.live_monitor_service
+    return LiveMonitorService(get_store(), get_job_service())
 
 
 @app.post("/pcaps/upload")
@@ -121,6 +134,45 @@ def start_live_zeek_analysis(payload: LiveAnalysisRequest, background_tasks: Bac
 @app.get("/analysis/live-zeek/interfaces")
 def get_live_zeek_interfaces() -> dict[str, list[str]]:
     return {"interfaces": list_capture_interfaces()}
+
+
+@app.post("/analysis/live-zeek/monitors/start")
+def start_live_zeek_monitor(payload: LiveMonitorRequest, background_tasks: BackgroundTasks) -> dict:
+    try:
+        service = get_live_monitor_service()
+        monitor = service.start_monitor(
+            payload.interface,
+            segment_seconds=payload.segment_seconds,
+            max_segments=payload.max_segments,
+        )
+        background_tasks.add_task(service.run_monitor, monitor["id"])
+        return monitor
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/analysis/live-zeek/monitors")
+def list_live_zeek_monitors(
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+) -> list[dict]:
+    return get_store().list_live_monitors(limit=limit, offset=offset)
+
+
+@app.get("/analysis/live-zeek/monitors/{monitor_id}")
+def get_live_zeek_monitor(monitor_id: str) -> dict:
+    try:
+        return get_store().get_live_monitor(monitor_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/analysis/live-zeek/monitors/{monitor_id}/stop")
+def stop_live_zeek_monitor(monitor_id: str) -> dict:
+    try:
+        return get_live_monitor_service().stop_monitor(monitor_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.post("/analysis/{pcap_id}/start")
