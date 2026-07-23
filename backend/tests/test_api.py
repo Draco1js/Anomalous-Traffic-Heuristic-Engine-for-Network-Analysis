@@ -16,6 +16,36 @@ def test_health_endpoint() -> None:
     assert response.json() == {"status": "ok"}
 
 
+def test_model_status_reports_default_rule_baseline(monkeypatch) -> None:
+    monkeypatch.delenv("ANOMALY_MODEL_PATH", raising=False)
+    client = TestClient(app)
+
+    response = client.get("/model/status")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["healthy"] is True
+    assert payload["mode"] == "rule_baseline"
+    assert payload["observation_type"] == "flow"
+    assert payload["model_type"] == "json_rule_baseline"
+    assert payload["rule_count"] >= 1
+
+
+def test_model_status_reports_missing_configured_artifact(monkeypatch, tmp_path) -> None:
+    missing = tmp_path / "missing.joblib"
+    monkeypatch.setenv("ANOMALY_MODEL_PATH", str(missing))
+    client = TestClient(app)
+
+    response = client.get("/model/status")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["healthy"] is False
+    assert payload["mode"] == "unavailable"
+    assert payload["model_type"] == "missing"
+    assert str(missing) in payload["error"]
+
+
 def test_live_interface_endpoint_reports_runtime_interfaces(monkeypatch) -> None:
     from backend.app import main
 

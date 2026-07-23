@@ -65,6 +65,24 @@ export interface MetricsSummary {
   active_monitors: number;
 }
 
+export interface ModelStatus {
+  configured_path: string;
+  source: "configured" | "default";
+  exists: boolean;
+  healthy: boolean;
+  model_type: string;
+  model_version?: string | number | null;
+  observation_type: string | null;
+  mode: "rule_baseline" | "trained_isolation_forest" | "fallback" | "unavailable";
+  threshold?: number | null;
+  raw_threshold?: number | null;
+  window_seconds?: number | null;
+  rule_count?: number;
+  selected_features: string[];
+  training: Record<string, unknown> | null;
+  error: string | null;
+}
+
 export interface FlowEvidence {
   flow_id: string;
   timestamp: number;

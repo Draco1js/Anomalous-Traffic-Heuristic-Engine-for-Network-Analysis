@@ -7,7 +7,7 @@ from backend.app.schemas.network import FlowFeature, HostWindowFeature
 from ml.inference.artifact_model import JsonRuleAnomalyModel
 from ml.inference.baseline import BaselineAnomalyModel
 from ml.inference.isolation_forest import IsolationForestAnomalyModel, IsolationForestArtifactError
-from ml.inference.model_loader import load_anomaly_model
+from ml.inference.model_loader import anomaly_model_status, load_anomaly_model
 from ml.training.train_baseline_rules import write_default_rule_artifact
 from ml.training.train_isolation_forest import load_features_jsonl, train_isolation_forest
 
@@ -140,6 +140,20 @@ def test_isolation_forest_reload_preserves_selected_feature_order(tmp_path: Path
     assert second.selected_features == first.selected_features
     assert len(scores) == 3
     assert all(result.source_ip for result in scores)
+
+
+def test_model_status_reports_trained_isolation_forest(tmp_path: Path) -> None:
+    output = tmp_path / "isolation_forest.joblib"
+    train_isolation_forest(_normal_training_features(), output, contamination=0.1, random_state=7)
+
+    status = anomaly_model_status(output)
+
+    assert status["healthy"] is True
+    assert status["mode"] == "trained_isolation_forest"
+    assert status["observation_type"] == "source_host_60s"
+    assert status["window_seconds"] == 60
+    assert status["selected_features"]
+    assert status["training"]["training_rows"] > 0
 
 
 def test_isolation_forest_requires_matching_feature_manifest(tmp_path: Path) -> None:

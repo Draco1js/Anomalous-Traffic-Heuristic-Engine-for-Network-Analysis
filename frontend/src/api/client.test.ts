@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { getJobDetail, listPcaps, startAnalysis } from "./client";
+import { getJobDetail, getModelStatus, listPcaps, startAnalysis } from "./client";
 
 describe("API client", () => {
   afterEach(() => {
@@ -30,5 +30,14 @@ describe("API client", () => {
 
     await expect(getJobDetail("job-1")).resolves.toEqual({ id: "job-1", analysis_detail: { zeek_records: [] } });
     expect(fetchMock).toHaveBeenCalledWith("/analysis/jobs/job-1/detail", undefined);
+  });
+
+  test("loads active model status", async () => {
+    const payload = { mode: "rule_baseline", healthy: true };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(payload), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getModelStatus()).resolves.toEqual(payload);
+    expect(fetchMock).toHaveBeenCalledWith("/model/status", undefined);
   });
 });

@@ -15,6 +15,7 @@ from backend.app.services.jobs import AnalysisJobService
 from backend.app.services.live_monitor import LiveMonitorService
 from backend.app.services.queue import RQAnalysisQueue
 from backend.app.services.zeek import list_capture_interfaces
+from ml.inference.model_loader import anomaly_model_status
 
 
 app = FastAPI(title=app_name(), version="0.1.0")
@@ -57,6 +58,11 @@ async def add_security_headers(request: Request, call_next) -> Response:
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/model/status")
+def model_status() -> dict:
+    return anomaly_model_status()
 
 
 def get_store():

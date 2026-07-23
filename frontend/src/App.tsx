@@ -20,6 +20,7 @@ import {
   getAlert,
   getJobDetail,
   getMetricsSummary,
+  getModelStatus,
   listAlerts,
   listCaptureInterfaces,
   listZeekFindings,
@@ -40,6 +41,7 @@ import type {
   JobStatus,
   LiveMonitorSession,
   MetricsSummary,
+  ModelStatus,
   Severity,
   ZeekFinding,
 } from "./types";
@@ -94,6 +96,7 @@ function Dashboard() {
   const metricsQuery = useQuery({ queryKey: ["metrics"], queryFn: getMetricsSummary, refetchInterval: 5000 });
   const interfacesQuery = useQuery({ queryKey: ["capture-interfaces"], queryFn: listCaptureInterfaces });
   const liveMonitorsQuery = useQuery({ queryKey: ["live-monitors"], queryFn: listLiveMonitors, refetchInterval: 5000 });
+  const modelStatusQuery = useQuery({ queryKey: ["model-status"], queryFn: getModelStatus, refetchInterval: 30000 });
   const selectedAlertQuery = useQuery({
     queryKey: ["alert", selectedEvent?.kind === "alert" ? selectedEvent.id : null],
     queryFn: () => getAlert(selectedEvent?.id as string),
@@ -210,6 +213,7 @@ function Dashboard() {
     || zeekFindingsQuery.isFetching
     || liveMonitorsQuery.isFetching
     || metricsQuery.isFetching
+    || modelStatusQuery.isFetching
     || selectedAlertQuery.isFetching
     || selectedJobQuery.isFetching;
 
@@ -221,6 +225,7 @@ function Dashboard() {
       zeekFindingsQuery.refetch(),
       liveMonitorsQuery.refetch(),
       metricsQuery.refetch(),
+      modelStatusQuery.refetch(),
       interfacesQuery.refetch(),
       selectedEvent?.kind === "alert" ? selectedAlertQuery.refetch() : Promise.resolve(),
       selectedJobId ? selectedJobQuery.refetch() : Promise.resolve(),
@@ -294,6 +299,7 @@ function Dashboard() {
           <SeverityChart alerts={alerts} />
           <JobHealthChart jobs={jobs} />
           <ScoreChart alerts={alerts} />
+          <ModelStatusBlock status={modelStatusQuery.data} isLoading={modelStatusQuery.isLoading} error={modelStatusQuery.error} />
         </div>
       </section>
 
@@ -548,6 +554,32 @@ function ScoreChart({ alerts }: { alerts: AlertRecord[] }) {
           <ChartBar key={label} label={label} value={count} max={max} tone={label === "90-100" ? "critical" : "medium"} />
         ))}
       </div>
+    </div>
+  );
+}
+
+function ModelStatusBlock({ status, isLoading, error }: { status?: ModelStatus; isLoading: boolean; error: unknown }) {
+  const mode = status ? modelModeLabel(status) : isLoading ? "Loading" : "Unavailable";
+  const detail = status ? modelDetail(status) : error ? errorMessage(error) : "Model status unavailable";
+  const featureCount = status?.selected_features.length ?? 0;
+  return (
+    <div className={`chart-block model-status-block ${status && !status.healthy ? "unhealthy" : ""}`}>
+      <h3>Detection Model</h3>
+      <div className="model-status">
+        <div>
+          <span>Mode</span>
+          <strong>{mode}</strong>
+        </div>
+        <div>
+          <span>Observation</span>
+          <strong>{status?.observation_type ?? "unknown"}</strong>
+        </div>
+        <div>
+          <span>Features</span>
+          <strong>{featureCount}</strong>
+        </div>
+      </div>
+      <p title={detail}>{detail}</p>
     </div>
   );
 }
@@ -878,6 +910,27 @@ function countZeekRecords(records: JobDetail["analysis_detail"]["zeek_records"])
     counts[record.log_type] = (counts[record.log_type] ?? 0) + 1;
     return counts;
   }, {});
+}
+
+function modelModeLabel(status: ModelStatus) {
+  if (!status.healthy) return "Unavailable";
+  if (status.mode === "trained_isolation_forest") return "Trained IF";
+  if (status.mode === "rule_baseline") return "Rule baseline";
+  if (status.mode === "fallback") return "Fallback";
+  return status.mode;
+}
+
+function modelDetail(status: ModelStatus) {
+  if (status.error) return status.error;
+  if (status.mode === "trained_isolation_forest") {
+    const rows = status.training?.training_rows;
+    const runCount = Array.isArray(status.training?.training_runs) ? status.training.training_runs.length : 0;
+    return `${status.window_seconds ?? 60}s source-host windows · ${String(rows ?? "unknown")} training rows · ${runCount} training runs`;
+  }
+  if (status.mode === "rule_baseline") {
+    return `${status.rule_count ?? 0} deterministic rules · set ANOMALY_MODEL_PATH to use a trained artifact`;
+  }
+  return status.configured_path;
 }
 
 function formatZeekTimestamp(value: unknown) {

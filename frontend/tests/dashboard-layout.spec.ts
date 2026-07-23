@@ -15,6 +15,25 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/zeek-findings?limit=50", async (route) => route.fulfill({ json: [] }));
   await page.route("**/analysis/live-zeek/monitors?limit=50", async (route) => route.fulfill({ json: [] }));
   await page.route("**/analysis/live-zeek/interfaces", async (route) => route.fulfill({ json: { interfaces: ["eth0", "lo"] } }));
+  await page.route("**/model/status", async (route) => {
+    await route.fulfill({
+      json: {
+        configured_path: "ml/models/baseline_rules.json",
+        source: "default",
+        exists: true,
+        healthy: true,
+        model_type: "json_rule_baseline",
+        model_version: "0.1.0",
+        observation_type: "flow",
+        mode: "rule_baseline",
+        threshold: 0.65,
+        rule_count: 7,
+        selected_features: [],
+        training: null,
+        error: null,
+      },
+    });
+  });
   await page.route("**/metrics/summary", async (route) => {
     await route.fulfill({
       json: {
@@ -92,6 +111,8 @@ test("dashboard stays responsive and avoids raw command overflow", async ({ page
   await page.goto("/");
 
   await expect(page.getByRole("heading", { name: "A.T.H.E.N.A." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Detection Model" })).toBeVisible();
+  await expect(page.getByText("Rule baseline")).toBeVisible();
   await expect(page.getByText("Zeek could not parse this capture")).toBeVisible();
   await expect(page.getByText("/usr/local/zeek")).toHaveCount(0);
 

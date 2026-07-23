@@ -28,6 +28,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       LLM_ENABLED: ${LLM_ENABLED:-true}
+      ANOMALY_MODEL_PATH: ${ANOMALY_MODEL_PATH:-}
     ports:
       - "8000:8000"
     volumes:
@@ -54,6 +55,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       LLM_ENABLED: ${LLM_ENABLED:-true}
+      ANOMALY_MODEL_PATH: ${ANOMALY_MODEL_PATH:-}
     volumes:
       - ./data:/app/data
       - ./ml/artifacts:/app/ml/artifacts

@@ -7,6 +7,7 @@ import type {
   LiveMonitorRequest,
   LiveMonitorSession,
   MetricsSummary,
+  ModelStatus,
   PcapRecord,
   ZeekFinding,
 } from "../types";
@@ -103,4 +104,8 @@ export function getAlert(alertId: string): Promise<AlertRecord> {
 
 export function getMetricsSummary(): Promise<MetricsSummary> {
   return request<MetricsSummary>("/metrics/summary");
+}
+
+export function getModelStatus(): Promise<ModelStatus> {
+  return request<ModelStatus>("/model/status");
 }

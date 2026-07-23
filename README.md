@@ -43,6 +43,7 @@ pnpm run dev
 
 ```text
 GET  /health
+GET  /model/status
 POST /pcaps/upload
 GET  /pcaps
 GET  /pcaps/{pcap_id}

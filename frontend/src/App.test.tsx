@@ -197,6 +197,22 @@ const metrics = {
   active_monitors: 1,
 };
 
+const modelStatus = {
+  configured_path: "ml/models/baseline_rules.json",
+  source: "default",
+  exists: true,
+  healthy: true,
+  model_type: "json_rule_baseline",
+  model_version: "0.1.0",
+  observation_type: "flow",
+  mode: "rule_baseline",
+  threshold: 0.65,
+  rule_count: 7,
+  selected_features: [],
+  training: null,
+  error: null,
+};
+
 describe("App", () => {
   beforeEach(() => {
     vi.stubGlobal(
@@ -209,6 +225,7 @@ describe("App", () => {
         if (url === "/analysis/live-zeek/monitors?limit=50") return jsonResponse(liveMonitors);
         if (url === "/analysis/jobs?limit=50") return jsonResponse(failedJobs);
         if (url === "/metrics/summary") return jsonResponse(metrics);
+        if (url === "/model/status") return jsonResponse(modelStatus);
         if (url === "/analysis/live-zeek/interfaces") return jsonResponse({ interfaces: ["eth0", "lo"] });
         if (url === "/alerts/alert-1") return jsonResponse(alerts[0]);
         if (url === "/analysis/jobs/job-1/detail") return jsonResponse(jobDetail);
@@ -301,6 +318,8 @@ describe("App", () => {
     expect(screen.queryByRole("heading", { name: "Recent PCAPs" })).not.toBeInTheDocument();
     expect(screen.getAllByText("ip_hdr_len_zero").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("eth0 · every 5s · 2 jobs")).toBeInTheDocument();
+    expect(screen.getByText("Rule baseline")).toBeInTheDocument();
+    expect(screen.getByText("7 deterministic rules · set ANOMALY_MODEL_PATH to use a trained artifact")).toBeInTheDocument();
     const jobList = screen.getByText("3 flows / 12 records").closest(".job-item");
     expect(jobList).not.toBeNull();
     expect(within(jobList as HTMLElement).getByText("completed")).toBeInTheDocument();
@@ -363,6 +382,7 @@ describe("App", () => {
       expect(fetchMock).toHaveBeenCalledWith("/zeek-findings?limit=50", undefined);
       expect(fetchMock).toHaveBeenCalledWith("/analysis/live-zeek/monitors?limit=50", undefined);
       expect(fetchMock).toHaveBeenCalledWith("/metrics/summary", undefined);
+      expect(fetchMock).toHaveBeenCalledWith("/model/status", undefined);
       expect(fetchMock).toHaveBeenCalledWith("/analysis/jobs/job-1/detail", undefined);
     });
   });
