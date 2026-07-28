@@ -40,12 +40,17 @@ def upgrade() -> None:
             """
         )
     )
-    op.alter_column("analysis_jobs", "pcap_id", existing_type=sa.String(length=36), nullable=True)
+    # SQLite cannot alter column nullability directly. Alembic's batch mode
+    # recreates the table there while continuing to emit a normal ALTER on
+    # databases that support it.
+    with op.batch_alter_table("analysis_jobs") as batch_op:
+        batch_op.alter_column("pcap_id", existing_type=sa.String(length=36), nullable=True)
 
 
 def downgrade() -> None:
-    op.alter_column("analysis_jobs", "pcap_id", existing_type=sa.String(length=36), nullable=False)
-    op.drop_column("analysis_jobs", "input_metadata_json")
-    op.drop_column("analysis_jobs", "display_name")
-    op.drop_column("analysis_jobs", "input_location")
-    op.drop_column("analysis_jobs", "input_kind")
+    with op.batch_alter_table("analysis_jobs") as batch_op:
+        batch_op.alter_column("pcap_id", existing_type=sa.String(length=36), nullable=False)
+        batch_op.drop_column("input_metadata_json")
+        batch_op.drop_column("display_name")
+        batch_op.drop_column("input_location")
+        batch_op.drop_column("input_kind")

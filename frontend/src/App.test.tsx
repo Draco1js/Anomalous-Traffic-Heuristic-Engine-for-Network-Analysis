@@ -313,13 +313,15 @@ describe("App", () => {
     expect(await screen.findByText("A.T.H.E.N.A.")).toBeInTheDocument();
     expect((await screen.findAllByText("traffic.pcap")).length).toBeGreaterThan(0);
     expect(await screen.findByText("10.0.0.5 -> 203.0.113.10")).toBeInTheDocument();
-    expect(screen.getByText("Critical")).toBeInTheDocument();
+    expect(screen.getByText("ML Critical")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Security Events" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Recent PCAPs" })).not.toBeInTheDocument();
     expect(screen.getAllByText("ip_hdr_len_zero").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("eth0 · every 5s · 2 jobs")).toBeInTheDocument();
     expect(screen.getByText("Rule baseline")).toBeInTheDocument();
     expect(screen.getByText("7 deterministic rules · set ANOMALY_MODEL_PATH to use a trained artifact")).toBeInTheDocument();
+    expect(screen.getAllByText("ML model").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Zeek").length).toBeGreaterThan(0);
     const jobList = screen.getByText("3 flows / 12 records").closest(".job-item");
     expect(jobList).not.toBeNull();
     expect(within(jobList as HTMLElement).getByText("completed")).toBeInTheDocument();
@@ -333,6 +335,7 @@ describe("App", () => {
     fireEvent.click(await screen.findByText("10.0.0.5 -> 203.0.113.10"));
 
     expect(await screen.findByText("Critical alert explanation")).toBeInTheDocument();
+    expect(screen.getByText("LLM")).toBeInTheDocument();
     expect(screen.getByText("3 Zeek weird event(s)")).toBeInTheDocument();
     expect(within(screen.getByLabelText("Alert flow evidence JSON")).getByText(/"source_ip": "10.0.0.5"/)).toBeInTheDocument();
   });

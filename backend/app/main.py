@@ -4,10 +4,12 @@ import re
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from starlette.datastructures import MutableHeaders
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from backend.app.core.config import app_name, cors_origins, max_upload_bytes, queue_mode, trusted_hosts
 from backend.app.database.factory import create_store
@@ -18,7 +20,26 @@ from backend.app.services.zeek import list_capture_interfaces
 from ml.inference.model_loader import anomaly_model_status
 
 
+class SecurityHeadersMiddleware:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def send_with_security_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["X-Frame-Options"] = "DENY"
+                headers["Referrer-Policy"] = "no-referrer"
+                headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+                headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+            await send(message)
+
+        await self.app(scope, receive, send_with_security_headers)
+
+
 app = FastAPI(title=app_name(), version="0.1.0")
+app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=trusted_hosts())
 app.add_middleware(
     CORSMiddleware,
@@ -42,18 +63,6 @@ class LiveMonitorRequest(BaseModel):
     interface: str = Field(min_length=1, max_length=64)
     segment_seconds: int = Field(default=60, ge=1, le=3600)
     max_segments: int | None = Field(default=None, ge=1, le=10000)
-
-
-@app.middleware("http")
-async def add_security_headers(request: Request, call_next) -> Response:
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-    response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
-    return response
-
 
 @app.get("/health")
 def health() -> dict[str, str]:

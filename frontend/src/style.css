@@ -247,6 +247,44 @@ button,
   border-bottom: 1px solid var(--border-soft);
 }
 
+.sourced-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.source-label {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 20px;
+  padding: 2px 7px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.source-label.zeek {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.source-label.ml {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.source-label.llm {
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
+  color: var(--muted-strong);
+}
+
 .insights-panel,
 .workspace {
   margin-top: 18px;

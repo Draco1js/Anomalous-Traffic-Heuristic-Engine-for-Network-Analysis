@@ -11,6 +11,7 @@ __pycache__/
 .ruff_cache/
 .venv/
 venv/
+.tools/
 
 node_modules/
 dist/
@@ -20,15 +21,29 @@ package-lock.json
 test-results/
 playwright-report/
 
+# Raw datasets and generated training data must stay local.
 data/uploads/
 data/features/
+data/raw/
+data/datasets/
 data/cic-ids-2017/
+data/CICIDS2017/
+datasets/
+CIC-IDS-2017/
+CICIDS2017/
+# Browser/download-manager partials and CICIDS day captures.
+*.pcap.part
+Friday-WorkingHours*.pcap*
 data/zeek_logs/
 data/reports/
 zeek/logs/
 zeek/pcaps/
+
+# Generated model artifacts are reproducible and may be large.
 ml/artifacts/*
 !ml/artifacts/.gitkeep
+!ml/artifacts/isolation_forest.joblib
+!ml/artifacts/feature_manifest.json
 
 *.log
 *.sqlite3

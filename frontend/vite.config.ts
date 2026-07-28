@@ -10,6 +10,9 @@ export default defineConfig({
       "/pcaps": "http://localhost:8000",
       "/analysis": "http://localhost:8000",
       "/alerts": "http://localhost:8000",
+      "/model": "http://localhost:8000",
+      "/metrics": "http://localhost:8000",
+      "/zeek-findings": "http://localhost:8000",
     },
   },
   test: {

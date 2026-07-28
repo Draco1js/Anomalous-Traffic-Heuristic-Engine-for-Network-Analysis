@@ -286,9 +286,9 @@ function Dashboard() {
 
       <section className="metrics-grid" aria-label="Analysis summary">
         <Metric label="PCAPs" value={summary.pcaps} icon={<Database size={20} />} />
-        <Metric label="Alerts" value={summary.alerts} icon={<ShieldAlert size={20} />} />
-        <Metric label="Findings" value={summary.zeekFindings} icon={<ShieldAlert size={20} />} />
-        <Metric label="Critical" value={summary.critical} icon={<AlertTriangle size={20} />} tone="danger" />
+        <Metric label="ML Alerts" value={summary.alerts} icon={<ShieldAlert size={20} />} />
+        <Metric label="Zeek Findings" value={summary.zeekFindings} icon={<ShieldAlert size={20} />} />
+        <Metric label="ML Critical" value={summary.critical} icon={<AlertTriangle size={20} />} tone="danger" />
         <Metric label="Active Jobs" value={summary.activeJobs} icon={<Clock3 size={20} />} />
         <Metric label="Live Monitors" value={summary.activeMonitors} icon={<Activity size={20} />} />
       </section>
@@ -497,6 +497,20 @@ function PanelHeader({ title, action }: { title: string; action?: React.ReactNod
   );
 }
 
+function SourceLabel({ source }: { source: "Zeek" | "ML model" | "LLM" }) {
+  const tone = source.startsWith("LLM") ? "llm" : source === "ML model" ? "ml" : "zeek";
+  return <span className={`source-label ${tone}`} aria-hidden="true">{source}</span>;
+}
+
+function SourcedHeading({ children, source }: { children: React.ReactNode; source: "Zeek" | "ML model" | "LLM" }) {
+  return (
+    <h3 className="sourced-heading">
+      <span>{children}</span>
+      <SourceLabel source={source} />
+    </h3>
+  );
+}
+
 function SeverityChart({ alerts }: { alerts: AlertRecord[] }) {
   const counts = countBySeverity(alerts);
   const rows: Array<[Severity, number]> = [
@@ -508,7 +522,7 @@ function SeverityChart({ alerts }: { alerts: AlertRecord[] }) {
   const max = Math.max(1, ...rows.map(([, count]) => count));
   return (
     <div className="chart-block">
-      <h3>Severity Mix</h3>
+      <SourcedHeading source="ML model">Severity Mix</SourcedHeading>
       <div className="bar-list">
         {rows.map(([severity, count]) => (
           <ChartBar key={severity} label={severity} value={count} max={max} tone={severity} />
@@ -548,7 +562,7 @@ function ScoreChart({ alerts }: { alerts: AlertRecord[] }) {
   const max = Math.max(1, ...rows.map(([, count]) => count));
   return (
     <div className="chart-block">
-      <h3>Score Bands</h3>
+      <SourcedHeading source="ML model">Score Bands</SourcedHeading>
       <div className="bar-list">
         {rows.map(([label, count]) => (
           <ChartBar key={label} label={label} value={count} max={max} tone={label === "90-100" ? "critical" : "medium"} />
@@ -564,7 +578,7 @@ function ModelStatusBlock({ status, isLoading, error }: { status?: ModelStatus; 
   const featureCount = status?.selected_features.length ?? 0;
   return (
     <div className={`chart-block model-status-block ${status && !status.healthy ? "unhealthy" : ""}`}>
-      <h3>Detection Model</h3>
+      <SourcedHeading source="ML model">Detection Model</SourcedHeading>
       <div className="model-status">
         <div>
           <span>Mode</span>
@@ -657,7 +671,7 @@ function SecurityEventRow({ event, selected, onSelect }: { event: SecurityEvent;
     return (
       <button type="button" className={`alert-row ${selected ? "selected" : ""}`} onClick={onSelect}>
         <SeverityBadge severity={alert.severity} />
-        <span className="alert-flow">{alert.flow.source_ip}{" -> "}{alert.flow.destination_ip}</span>
+        <span className="alert-flow"><SourceLabel source="ML model" /> {alert.flow.source_ip}{" -> "}{alert.flow.destination_ip}</span>
         <span className="score">{Math.round(alert.score * 100)}%</span>
       </button>
     );
@@ -666,7 +680,7 @@ function SecurityEventRow({ event, selected, onSelect }: { event: SecurityEvent;
   return (
     <button type="button" className={`alert-row ${selected ? "selected" : ""}`} onClick={onSelect}>
       <FindingBadge severity={finding.severity} />
-      <span className="alert-flow">{finding.name}</span>
+      <span className="alert-flow"><SourceLabel source="Zeek" /> {finding.name}</span>
       <span className="score">{finding.source}</span>
     </button>
   );
@@ -706,7 +720,7 @@ function AlertDetail({ alert }: { alert: AlertRecord }) {
         </div>
       </dl>
       <div>
-        <h3>Reasons</h3>
+        <SourcedHeading source="ML model">Reasons</SourcedHeading>
         <ul className="reason-list">
           {alert.anomaly.reasons.map((reason) => (
             <li key={reason}>{reason}</li>
@@ -714,7 +728,7 @@ function AlertDetail({ alert }: { alert: AlertRecord }) {
         </ul>
       </div>
       <div>
-        <h3>Explanation</h3>
+        <SourcedHeading source="LLM">Explanation</SourcedHeading>
         <p className="explanation">{alert.explanation?.text ?? "No explanation stored"}</p>
         {alert.explanation?.evidence?.length ? (
           <ul className="reason-list">
@@ -732,11 +746,11 @@ function AlertDetail({ alert }: { alert: AlertRecord }) {
         ) : null}
       </div>
       <div>
-        <h3>Flow Evidence</h3>
+        <SourcedHeading source="Zeek">Flow Evidence</SourcedHeading>
         <pre className="evidence-json" aria-label="Alert flow evidence JSON">{JSON.stringify(alert.flow, null, 2)}</pre>
       </div>
       <div>
-        <h3>Anomaly Result</h3>
+        <SourcedHeading source="ML model">Anomaly Result</SourcedHeading>
         <pre className="evidence-json" aria-label="Alert anomaly result JSON">{JSON.stringify(alert.anomaly, null, 2)}</pre>
       </div>
     </div>
@@ -769,7 +783,7 @@ function FindingDetail({ finding }: { finding: ZeekFinding }) {
         </div>
       </dl>
       <div>
-        <h3>Zeek Record</h3>
+        <SourcedHeading source="Zeek">Zeek Record</SourcedHeading>
         <pre className="evidence-json" aria-label="Zeek finding record JSON">{JSON.stringify(finding.record, null, 2)}</pre>
       </div>
     </div>
@@ -824,7 +838,7 @@ function ScanDetail({ job }: { job: JobDetail }) {
       ) : null}
       {zeekFindings.length ? (
         <div className="finding-block">
-          <h3>Zeek Findings</h3>
+          <SourcedHeading source="Zeek">Zeek Findings</SourcedHeading>
           <ul className="finding-list">
             {zeekFindings.map((record, index) => (
               <li key={record.id || `${String(record.timestamp ?? "unknown")}-${record.name}-${index}`}>
@@ -842,23 +856,23 @@ function ScanDetail({ job }: { job: JobDetail }) {
         </div>
       ) : null}
       <div>
-        <h3>Stored Alerts</h3>
+        <SourcedHeading source="ML model">Stored Alerts</SourcedHeading>
         <pre className="evidence-json" aria-label="Stored alerts JSON">{JSON.stringify(job.alerts, null, 2)}</pre>
       </div>
       <div>
-        <h3>Zeek Record Counts</h3>
+        <SourcedHeading source="Zeek">Zeek Record Counts</SourcedHeading>
         <pre className="evidence-json" aria-label="Zeek record counts JSON">{JSON.stringify(logCounts, null, 2)}</pre>
       </div>
       <div>
-        <h3>Raw Zeek Records</h3>
+        <SourcedHeading source="Zeek">Raw Zeek Records</SourcedHeading>
         <pre className="evidence-json" aria-label="Raw Zeek records JSON">{JSON.stringify(detail.zeek_records, null, 2)}</pre>
       </div>
       <div>
-        <h3>Flow Features</h3>
+        <SourcedHeading source="Zeek">Flow Features</SourcedHeading>
         <pre className="evidence-json" aria-label="Flow features JSON">{JSON.stringify(detail.flow_features, null, 2)}</pre>
       </div>
       <div>
-        <h3>Host Window Features</h3>
+        <SourcedHeading source="ML model">Host Window Features</SourcedHeading>
         <pre className="evidence-json" aria-label="Host window features JSON">{JSON.stringify(detail.host_window_features, null, 2)}</pre>
       </div>
     </div>
