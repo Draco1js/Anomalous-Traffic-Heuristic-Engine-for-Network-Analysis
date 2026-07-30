@@ -106,6 +106,8 @@ python -m ml.training.train_isolation_forest \
   --window-seconds 60
 ```
 
+For a final artifact after evaluation is complete, add `--train-all-runs` to fit every available run. Without that flag, the lexicographically final run is reserved for transformation validation.
+
 Set `ANOMALY_MODEL_PATH=ml/artifacts/isolation_forest.joblib` to use the trained artifact. Non-JSON model artifacts require a compatible `feature_manifest.json` beside the model; missing or incompatible manifests fail clearly instead of guessing feature order.
 
 Train the unsupervised IsolationForest primarily on known-benign host-window rows. For CICIDS2017, Monday is the best first training baseline; use attack days for validation, threshold tuning, and demo replay. The raw CICIDS PCAPs and generated Zeek logs are not required at runtime after training. Keep `ml/artifacts/isolation_forest.joblib`, `ml/artifacts/feature_manifest.json`, `ml/models/baseline_rules.json`, and enough exported feature data or scripts to reproduce the model.
@@ -226,6 +228,8 @@ ml/artifacts/feature_manifest.json
 ```
 
 Raw PCAPs, exported training rows, and generated Zeek logs remain ignored. Set `ANOMALY_MODEL_PATH=ml/artifacts/isolation_forest.joblib` to activate the committed model.
+
+The committed final artifact was fitted on 29,881 source-host windows from all 13 unique local PCAPs plus the additional complete Zeek-output runs. It records 31 run identifiers, uses 25 selected features, and was trained with `--train-all-runs` after the capture inventory and evaluation workflow were completed.
 
 ## Environment
 

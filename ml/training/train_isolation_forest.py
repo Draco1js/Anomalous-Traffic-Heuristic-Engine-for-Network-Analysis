@@ -25,6 +25,7 @@ def train_isolation_forest(
     random_state: int = 42,
     manifest_path: Path | None = None,
     window_seconds: int = DEFAULT_WINDOW_SECONDS,
+    train_all_runs: bool = False,
 ) -> None:
     if len(features) < 10:
         raise ValueError("At least 10 host-window feature rows are required to train an IsolationForest artifact")
@@ -32,7 +33,7 @@ def train_isolation_forest(
         raise ValueError("contamination must be greater than 0 and less than 0.5")
 
     frame = pd.DataFrame([feature.model_dump() for feature in features])
-    training_frame, validation_frame = _split_by_run(frame)
+    training_frame, validation_frame = (frame.copy(), frame.iloc[0:0].copy()) if train_all_runs else _split_by_run(frame)
     training_matrix, selector_state = fit_transform_features(training_frame)
     if not selector_state.selected_features:
         raise ValueError("Feature selection removed every candidate model feature")
@@ -68,6 +69,7 @@ def train_isolation_forest(
             "validation_runs": _run_ids(validation_frame),
             "contamination": contamination,
             "random_state": random_state,
+            "train_all_runs": train_all_runs,
         },
         "model": model,
     }
@@ -179,6 +181,11 @@ def main() -> None:
     parser.add_argument("--window-seconds", type=int, default=DEFAULT_WINDOW_SECONDS)
     parser.add_argument("--contamination", type=float, default=0.05, help="Expected anomaly ratio in the training data.")
     parser.add_argument("--random-state", type=int, default=42, help="Deterministic training seed.")
+    parser.add_argument(
+        "--train-all-runs",
+        action="store_true",
+        help="Fit on every run instead of reserving the final run for transformation validation.",
+    )
     args = parser.parse_args()
 
     train_isolation_forest(
@@ -188,6 +195,7 @@ def main() -> None:
         contamination=args.contamination,
         random_state=args.random_state,
         window_seconds=args.window_seconds,
+        train_all_runs=args.train_all_runs,
     )
 
 

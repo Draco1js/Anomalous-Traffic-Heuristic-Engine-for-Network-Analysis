@@ -156,6 +156,25 @@ def test_model_status_reports_trained_isolation_forest(tmp_path: Path) -> None:
     assert status["training"]["training_rows"] > 0
 
 
+def test_train_all_runs_fits_every_observation(tmp_path: Path) -> None:
+    output = tmp_path / "isolation_forest.joblib"
+    features = _normal_training_features()
+
+    train_isolation_forest(
+        features,
+        output,
+        contamination=0.1,
+        random_state=7,
+        train_all_runs=True,
+    )
+
+    training = anomaly_model_status(output)["training"]
+    assert training["rows"] == len(features)
+    assert training["training_rows"] == len(features)
+    assert training["validation_rows"] == 0
+    assert training["train_all_runs"] is True
+
+
 def test_isolation_forest_requires_matching_feature_manifest(tmp_path: Path) -> None:
     output = tmp_path / "isolation_forest.joblib"
     train_isolation_forest(_normal_training_features(), output, contamination=0.1, random_state=7)
