@@ -9,6 +9,7 @@ from backend.app.services.input_sources import NetworkInputSource
 from backend.app.services.zeek import ZeekRunner, parse_zeek_logs
 from llm.explain import GeminiExplainer
 from ml.feature_engineering.features import build_flow_features, build_host_window_features
+from ml.inference.behavioral import detect_behavioral_anomalies
 from ml.inference.model_loader import AnomalyModel, load_anomaly_model
 
 
@@ -42,6 +43,10 @@ def analyze_input(
         results = model.predict(host_window_features)
     else:
         results = model.predict(flow_features)
+    results = _merge_behavioral_results(
+        results,
+        detect_behavioral_anomalies(flow_features, run_id=network_input.display_name),
+    )
 
     feature_by_id = {feature.flow_id: feature for feature in flow_features}
     alerts: list[Alert] = []
@@ -62,6 +67,20 @@ def analyze_input(
         flow_features=tuple(flow_features),
         host_window_features=tuple(host_window_features),
     )
+
+
+def _merge_behavioral_results(model_results, behavioral_results):
+    behavioral_keys = {
+        (result.source_ip, result.window_start, result.window_end)
+        for result in behavioral_results
+    }
+    retained = [
+        result
+        for result in model_results
+        if not result.is_anomaly
+        or (result.source_ip, result.window_start, result.window_end) not in behavioral_keys
+    ]
+    return [*retained, *behavioral_results]
 
 
 def _uses_host_window_observations(model: AnomalyModel) -> bool:
