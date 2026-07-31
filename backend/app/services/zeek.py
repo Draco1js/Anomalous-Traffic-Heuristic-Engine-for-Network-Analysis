@@ -5,8 +5,10 @@ import re
 import shutil
 import socket
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 from uuid import uuid4
 
 from backend.app.schemas.network import NetworkInput, ZeekRecord
@@ -15,7 +17,9 @@ from backend.app.schemas.network import NetworkInput, ZeekRecord
 SUPPORTED_LOGS = ("conn", "dns", "http", "ssl", "weird")
 DEFAULT_LIVE_CAPTURE_SECONDS = 60
 MAX_LIVE_CAPTURE_SECONDS = 3600
+DEFAULT_LIVE_PROGRESS_SECONDS = 2.0
 SAFE_INTERFACE_PATTERN = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
+LogProgressCallback = Callable[[list[Path]], None]
 
 
 class ZeekUnavailableError(RuntimeError):
@@ -39,8 +43,16 @@ def _interface_sort_key(name: str) -> tuple[int, str]:
 
 
 class ZeekRunner:
-    def __init__(self, output_root: Path) -> None:
+    def __init__(
+        self,
+        output_root: Path,
+        *,
+        progress_interval_seconds: float = DEFAULT_LIVE_PROGRESS_SECONDS,
+    ) -> None:
         self.output_root = output_root
+        if progress_interval_seconds <= 0:
+            raise ValueError("Live progress interval must be greater than 0")
+        self.progress_interval_seconds = progress_interval_seconds
 
     def run(self, network_input: NetworkInput) -> list[Path]:
         zeek = shutil.which("zeek")
@@ -51,6 +63,18 @@ class ZeekRunner:
         if network_input.kind == "live_zeek":
             return self._run_live(zeek, network_input)
         raise ValueError(f"Unsupported network input kind: {network_input.kind}")
+
+    def run_with_progress(
+        self,
+        network_input: NetworkInput,
+        progress_callback: LogProgressCallback,
+    ) -> list[Path]:
+        zeek = shutil.which("zeek")
+        if zeek is None:
+            raise ZeekUnavailableError("Zeek CLI was not found on PATH")
+        if network_input.kind != "live_zeek":
+            return self.run(network_input)
+        return self._run_live(zeek, network_input, progress_callback=progress_callback)
 
     def _run_pcap(self, zeek: str, network_input: NetworkInput) -> list[Path]:
         input_path = Path(network_input.location).resolve()
@@ -66,7 +90,13 @@ class ZeekRunner:
         )
         return _existing_logs(output_dir)
 
-    def _run_live(self, zeek: str, network_input: NetworkInput) -> list[Path]:
+    def _run_live(
+        self,
+        zeek: str,
+        network_input: NetworkInput,
+        *,
+        progress_callback: LogProgressCallback | None = None,
+    ) -> list[Path]:
         options = _live_options(network_input)
         output_dir = self.output_root / f"live_{options.safe_interface}_{uuid4().hex}"
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -77,29 +107,61 @@ class ZeekRunner:
             stderr=subprocess.PIPE,
             text=True,
         )
-        try:
-            stdout, stderr = process.communicate(timeout=options.duration_seconds)
-        except subprocess.TimeoutExpired:
+        if progress_callback is None:
+            try:
+                stdout, stderr = process.communicate(timeout=options.duration_seconds)
+            except subprocess.TimeoutExpired:
+                process.terminate()
+                try:
+                    stdout, stderr = process.communicate(timeout=10)
+                except subprocess.TimeoutExpired as exc:
+                    process.kill()
+                    process.communicate()
+                    raise RuntimeError(f"Zeek live capture did not stop cleanly on {options.interface}") from exc
+            if process.returncode not in (0, None):
+                _raise_live_capture_error(options.interface, stdout, stderr)
+            return _existing_logs(output_dir)
+
+        deadline = time.monotonic() + options.duration_seconds
+        stdout = ""
+        stderr = ""
+        last_signature: tuple[tuple[str, int, int], ...] | None = None
+        finished = False
+
+        while not finished:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            try:
+                stdout, stderr = process.communicate(timeout=min(self.progress_interval_seconds, remaining))
+                finished = True
+            except subprocess.TimeoutExpired:
+                if progress_callback is not None:
+                    log_paths = _existing_logs(output_dir)
+                    signature = _log_signature(log_paths)
+                    if signature and signature != last_signature:
+                        progress_callback(log_paths)
+                        last_signature = signature
+
+        if not finished:
             process.terminate()
             try:
-                process.communicate(timeout=10)
+                stdout, stderr = process.communicate(timeout=10)
             except subprocess.TimeoutExpired as exc:
                 process.kill()
                 process.communicate()
                 raise RuntimeError(f"Zeek live capture did not stop cleanly on {options.interface}") from exc
-        else:
-            if process.returncode not in (0, None):
-                detail = (stderr or stdout or "").strip()
-                message = f"Zeek live capture failed on interface {options.interface}"
-                if detail:
-                    message = f"{message}: {detail}"
-                raise RuntimeError(
-                    f"{message}. Verify the interface exists and that the backend has packet-capture permissions."
-                )
-        return _existing_logs(output_dir)
+
+        if process.returncode not in (0, None):
+            _raise_live_capture_error(options.interface, stdout, stderr)
+        log_paths = _existing_logs(output_dir)
+        final_signature = _log_signature(log_paths)
+        if final_signature and final_signature != last_signature:
+            progress_callback(log_paths)
+        return log_paths
 
 
-def parse_zeek_json_log(path: Path) -> list[ZeekRecord]:
+def parse_zeek_json_log(path: Path, *, allow_trailing_partial: bool = False) -> list[ZeekRecord]:
     log_type = path.stem
     records: list[ZeekRecord] = []
     with path.open("r", encoding="utf-8") as handle:
@@ -110,15 +172,17 @@ def parse_zeek_json_log(path: Path) -> list[ZeekRecord]:
             try:
                 fields = json.loads(stripped)
             except json.JSONDecodeError as exc:
+                if allow_trailing_partial and not line.endswith("\n"):
+                    break
                 raise ValueError(f"Invalid JSON in {path} line {line_number}: {exc}") from exc
             records.append(ZeekRecord(log_type=log_type, fields=fields))
     return records
 
 
-def parse_zeek_logs(paths: list[Path]) -> list[ZeekRecord]:
+def parse_zeek_logs(paths: list[Path], *, allow_trailing_partial: bool = False) -> list[ZeekRecord]:
     records: list[ZeekRecord] = []
     for path in paths:
-        records.extend(parse_zeek_json_log(path))
+        records.extend(parse_zeek_json_log(path, allow_trailing_partial=allow_trailing_partial))
     return records
 
 
@@ -149,3 +213,21 @@ def _duration_seconds(value) -> int:
 
 def _existing_logs(output_dir: Path) -> list[Path]:
     return [output_dir / f"{name}.log" for name in SUPPORTED_LOGS if (output_dir / f"{name}.log").exists()]
+
+
+def _log_signature(paths: list[Path]) -> tuple[tuple[str, int, int], ...]:
+    return tuple(
+        (str(path), stat.st_size, stat.st_mtime_ns)
+        for path in paths
+        if (stat := path.stat()).st_size > 0
+    )
+
+
+def _raise_live_capture_error(interface: str, stdout: str, stderr: str) -> None:
+    detail = (stderr or stdout or "").strip()
+    message = f"Zeek live capture failed on interface {interface}"
+    if detail:
+        message = f"{message}: {detail}"
+    raise RuntimeError(
+        f"{message}. Verify the interface exists and that the backend has packet-capture permissions."
+    )

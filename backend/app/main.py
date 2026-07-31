@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 import re
 from pathlib import Path
 from uuid import uuid4
@@ -20,6 +21,12 @@ from backend.app.services.zeek import list_capture_interfaces
 from ml.inference.model_loader import anomaly_model_status
 
 
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    get_store().mark_active_live_monitors_stopped()
+    yield
+
+
 class SecurityHeadersMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -38,7 +45,7 @@ class SecurityHeadersMiddleware:
         await self.app(scope, receive, send_with_security_headers)
 
 
-app = FastAPI(title=app_name(), version="0.1.0")
+app = FastAPI(title=app_name(), version="0.1.0", lifespan=lifespan)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=trusted_hosts())
 app.add_middleware(

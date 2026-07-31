@@ -1,7 +1,7 @@
 [project]
 name = "anomaly-detection-engine"
 version = "0.1.0"
-description = "Network-level anomaly detection engine using Zeek, ML scoring, Gemini explanations, and a dashboard."
+description = "Network-level anomaly detection engine using Zeek, ML scoring, OpenRouter explanations, and a dashboard."
 requires-python = ">=3.11"
 dependencies = [
   "alembic>=1.13.0",
@@ -19,7 +19,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-llm = ["google-genai>=1.0.0"]
 dev = [
   "anyio>=4.4.0,<4.10.0",
   "httpx>=0.27.0,<0.28.0",

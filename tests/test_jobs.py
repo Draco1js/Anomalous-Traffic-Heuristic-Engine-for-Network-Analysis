@@ -116,3 +116,28 @@ def test_analysis_job_service_can_create_live_job_without_inline_execution(tmp_p
     assert job["status"] == "queued"
     assert job["input_kind"] == "live_zeek"
     assert store.get_job(job["id"])["status"] == "queued"
+
+
+def test_live_job_service_persists_partial_reports_before_completion(monkeypatch, tmp_path: Path) -> None:
+    store = SQLiteStore(tmp_path / "jobs.sqlite3")
+    report = AnalysisReport(
+        input=NetworkInput(kind="live_zeek", location="en0", display_name="live:en0"),
+        total_records=3,
+        total_flows=1,
+        alerts=(),
+    )
+    statuses: list[str] = []
+
+    def fake_analyze(source, progress_callback):
+        progress_callback(report)
+        statuses.append(store.list_jobs()[0]["status"])
+        return report
+
+    monkeypatch.setattr("backend.app.services.jobs.analyze_input", fake_analyze)
+
+    completed = AnalysisJobService(store).start_live_analysis("en0", duration_seconds=5)
+
+    assert statuses == ["running"]
+    assert completed["status"] == "completed"
+    assert completed["total_records"] == 3
+    assert store.get_job_detail(completed["id"])["analysis_detail"]["is_partial"] is False

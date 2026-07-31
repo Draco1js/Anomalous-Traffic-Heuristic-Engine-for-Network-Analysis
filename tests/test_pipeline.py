@@ -16,10 +16,10 @@ class FakeRunner:
 
 
 class FakeExplainer:
-    def explain(self, flow, anomaly):
+    def explain(self, context):
         from llm.explain import fallback_explanation
 
-        return fallback_explanation(flow, anomaly)
+        return fallback_explanation(context)
 
 
 class FakeLiveRunner:
@@ -197,6 +197,46 @@ def test_analyze_input_accepts_live_zeek_source_contract(tmp_path: Path) -> None
     assert report.input.metadata["duration_seconds"] == 5
     assert len(model.seen) == 1
     assert report.total_flows == 1
+
+
+def test_analyze_input_emits_model_results_while_live_capture_is_running(tmp_path: Path) -> None:
+    conn_log = tmp_path / "conn.log"
+    conn_log.write_text(
+        '{"uid":"L1","ts":10,"id.orig_h":"10.0.0.5","id.orig_p":53123,'
+        '"id.resp_h":"203.0.113.10","id.resp_p":443,"proto":"tcp","service":"ssl",'
+        '"duration":1,"orig_bytes":100,"resp_bytes":10,"conn_state":"SF"}\n',
+        encoding="utf-8",
+    )
+
+    class StreamingRunner:
+        def run_with_progress(self, network_input, progress_callback):
+            progress_callback([conn_log])
+            with conn_log.open("a", encoding="utf-8") as handle:
+                handle.write(
+                    '{"uid":"L2","ts":11,"id.orig_h":"10.0.0.5","id.orig_p":53124,'
+                    '"id.resp_h":"203.0.113.11","id.resp_p":80,"proto":"tcp","service":"http",'
+                    '"duration":1,"orig_bytes":100,"resp_bytes":10,"conn_state":"SF"}\n'
+                )
+            return [conn_log]
+
+    snapshots = []
+    report = analyze_input(
+        LiveZeekInputSource("en0", duration_seconds=5),
+        runner=StreamingRunner(),
+        model=FakeHostWindowModel(),
+        explainer=FakeExplainer(),
+        progress_callback=snapshots.append,
+    )
+
+    assert len(snapshots) == 2
+    assert snapshots[0].total_records == 1
+    assert snapshots[0].total_flows == 1
+    assert len(snapshots[0].alerts) == 1
+    assert snapshots[0].alerts[0].explanation is None
+    assert snapshots[1].alerts[0].explanation is not None
+    assert report.total_records == 2
+    assert report.total_flows == 2
+    assert report.alerts[0].explanation is not None
 
 
 class FakeHostWindowModel:

@@ -2,7 +2,7 @@
 
 ## Objective
 
-Deliver a browser-based network anomaly detection product, currently defaulting to `A.T.H.E.N.A.`, that accepts PCAP files, runs bounded and continuous live Zeek monitoring, extracts Zeek logs, builds flow-level evidence and source-host-window features, scores anomalies, and explains alerts with Gemini or a local fallback.
+Deliver a browser-based network anomaly detection product, currently defaulting to `A.T.H.E.N.A.`, that accepts PCAP files, runs bounded and continuous live Zeek monitoring, extracts Zeek logs, builds flow-level evidence and source-host-window features, scores anomalies, and explains alerts with OpenRouter free models or a local fallback.
 
 ## Current Implementation Baseline
 
@@ -12,7 +12,7 @@ Deliver a browser-based network anomaly detection product, currently defaulting 
 4. Zeek JSON logs are parsed into `ZeekRecord` objects.
 5. Feature engineering converts `conn`, `dns`, `http`, and `weird` records into `FlowFeature` evidence and `HostWindowFeature` behavioral observations.
 6. `BaselineAnomalyModel` provides deterministic scoring when trained artifacts are unavailable.
-7. `GeminiExplainer` uses Gemini with a structured JSON contract and protocol context lookup when configured, and falls back to local structured explanations otherwise.
+7. `OpenRouterExplainer` uses OpenRouter's free-model router with a structured JSON contract and protocol context lookup when configured, and falls back to local structured explanations otherwise.
 8. SQLite persists uploaded PCAPs, analysis jobs, and anomaly alerts for the local MVP.
 9. FastAPI exposes `/health`, `/pcaps/upload`, `/pcaps`, `/pcaps/{pcap_id}`, `/analysis/{pcap_id}/start`, bounded live capture endpoints, continuous live monitor endpoints, `/analysis/jobs/{job_id}`, `/analysis/jobs/{job_id}/detail`, `/alerts`, `/alerts/{alert_id}`, `/zeek-findings`, and `/metrics/summary`.
 10. `load_anomaly_model` loads a trained IsolationForest artifact, a JSON rule artifact, or deterministic fallback behavior.

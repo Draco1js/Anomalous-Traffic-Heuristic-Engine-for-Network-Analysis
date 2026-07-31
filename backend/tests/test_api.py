@@ -303,6 +303,21 @@ def test_live_monitor_routes_start_list_and_stop(tmp_path) -> None:
     del app.state.live_monitor_service
 
 
+def test_app_startup_stops_orphaned_live_monitors(tmp_path) -> None:
+    store = SQLiteStore(tmp_path / "api.sqlite3")
+    running = store.create_live_monitor("en0", 5)
+    stopping = store.create_live_monitor("en1", 5)
+    store.request_stop_live_monitor(stopping["id"])
+    app.state.store = store
+
+    try:
+        with TestClient(app):
+            assert store.get_live_monitor(running["id"])["status"] == "stopped"
+            assert store.get_live_monitor(stopping["id"])["status"] == "stopped"
+    finally:
+        del app.state.store
+
+
 def test_list_endpoints_reject_excessive_limits(tmp_path) -> None:
     store = SQLiteStore(tmp_path / "api.sqlite3")
     app.state.store = store

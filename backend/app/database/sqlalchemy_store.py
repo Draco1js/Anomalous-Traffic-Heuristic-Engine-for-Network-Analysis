@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, create_engine, func, select
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, create_engine, func, select, update
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from backend.app.core.config import db_max_overflow, db_pool_size
@@ -206,6 +206,16 @@ class SQLAlchemyStore:
             session.commit()
         return self.get_live_monitor(monitor_id)
 
+    def mark_active_live_monitors_stopped(self) -> int:
+        with self.session_factory() as session:
+            result = session.execute(
+                update(LiveMonitorSessionRow)
+                .where(LiveMonitorSessionRow.status.in_(("running", "stopping")))
+                .values(status="stopped", updated_at=func.now(), stopped_at=func.now())
+            )
+            session.commit()
+        return result.rowcount
+
     def fail_live_monitor(self, monitor_id: str, error: str) -> dict[str, Any]:
         with self.session_factory() as session:
             monitor = _get_live_monitor_row(session, monitor_id)
@@ -218,31 +228,71 @@ class SQLAlchemyStore:
     def mark_job_running(self, job_id: str) -> None:
         self._update_job(job_id, status="running")
 
+    def update_job_progress(self, job_id: str, report: AnalysisReport) -> dict[str, Any]:
+        self._save_job_report(job_id, report, status="running", partial=True)
+        return self.get_job(job_id)
+
     def complete_job(self, job_id: str, report: AnalysisReport) -> dict[str, Any]:
+        self._save_job_report(job_id, report, status="completed", partial=False)
+        return self.get_job(job_id)
+
+    def _save_job_report(
+        self,
+        job_id: str,
+        report: AnalysisReport,
+        *,
+        status: str,
+        partial: bool,
+    ) -> None:
         with self.session_factory() as session:
             job = _get_job_row(session, job_id)
-            job.status = "completed"
+            job.status = status
             job.error = None
             job.total_records = report.total_records
             job.total_flows = report.total_flows
-            job.analysis_detail_json = _json(_analysis_detail(report))
+            job.analysis_detail_json = _json(_analysis_detail(report, partial=partial))
+
+            existing_alerts = session.scalars(
+                select(AnomalyAlertRow).where(AnomalyAlertRow.job_id == job_id).order_by(AnomalyAlertRow.created_at)
+            ).all()
+            alert_rows: dict[str, AnomalyAlertRow] = {}
+            for row in existing_alerts:
+                if row.flow_id in alert_rows:
+                    session.delete(row)
+                else:
+                    alert_rows[row.flow_id] = row
+            current_alert_keys = {alert.flow.flow_id for alert in report.alerts}
+            for flow_id, row in alert_rows.items():
+                if flow_id not in current_alert_keys:
+                    session.delete(row)
+
             for alert in report.alerts:
-                session.add(
-                    AnomalyAlertRow(
+                row = alert_rows.get(alert.flow.flow_id)
+                if row is None:
+                    row = AnomalyAlertRow(
                         id=str(uuid4()),
                         job_id=job_id,
                         flow_id=alert.flow.flow_id,
-                        severity=alert.anomaly.severity,
-                        score=alert.anomaly.score,
-                        flow_json=_json(asdict(alert.flow)),
-                        anomaly_json=_json(asdict(alert.anomaly)),
-                        explanation_json=_json(asdict(alert.explanation)) if alert.explanation else None,
                     )
-                )
+                    session.add(row)
+                row.severity = alert.anomaly.severity
+                row.score = alert.anomaly.score
+                row.flow_json = _json(asdict(alert.flow))
+                row.anomaly_json = _json(asdict(alert.anomaly))
+                row.explanation_json = _json(asdict(alert.explanation)) if alert.explanation else None
+
+            existing_findings = session.scalars(
+                select(ZeekFindingRow).where(ZeekFindingRow.job_id == job_id).order_by(ZeekFindingRow.created_at)
+            ).all()
+            finding_rows = {_finding_row_key(row): row for row in existing_findings}
+            current_finding_keys = {_finding_key(finding) for finding in report.zeek_findings}
+            for key, row in finding_rows.items():
+                if key not in current_finding_keys:
+                    session.delete(row)
             for finding in report.zeek_findings:
-                session.add(_finding_row(job_id, finding))
+                if _finding_key(finding) not in finding_rows:
+                    session.add(_finding_row(job_id, finding))
             session.commit()
-        return self.get_job(job_id)
 
     def fail_job(self, job_id: str, error: str) -> dict[str, Any]:
         self._update_job(job_id, status="failed", error=error)
@@ -387,6 +437,14 @@ def _finding_row(job_id: str, finding: ZeekFinding) -> ZeekFindingRow:
     )
 
 
+def _finding_key(finding: ZeekFinding) -> tuple[Any, ...]:
+    return (finding.log_type, finding.name, finding.source, finding.timestamp, finding.uid)
+
+
+def _finding_row_key(row: ZeekFindingRow) -> tuple[Any, ...]:
+    return (row.log_type, row.name, row.source, row.ts, row.uid)
+
+
 def _pcap_dict(row: PcapRow) -> dict[str, Any]:
     return {"id": row.id, "filename": row.filename, "path": row.path, "created_at": str(row.created_at)}
 
@@ -456,7 +514,7 @@ def _finding_dict(row: ZeekFindingRow) -> dict[str, Any]:
     }
 
 
-def _analysis_detail(report: AnalysisReport) -> dict[str, Any]:
+def _analysis_detail(report: AnalysisReport, *, partial: bool = False) -> dict[str, Any]:
     return {
         "input": {
             "kind": report.input.kind,
@@ -471,6 +529,7 @@ def _analysis_detail(report: AnalysisReport) -> dict[str, Any]:
         "host_window_features": [feature.model_dump() for feature in report.host_window_features],
         "alert_count": len(report.alerts),
         "finding_count": len(report.zeek_findings),
+        "is_partial": partial,
     }
 
 
@@ -484,4 +543,5 @@ def _empty_analysis_detail() -> dict[str, Any]:
         "host_window_features": [],
         "alert_count": 0,
         "finding_count": 0,
+        "is_partial": False,
     }

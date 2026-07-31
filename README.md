@@ -1,6 +1,6 @@
 # AI Anomaly Detection Engine
 
-Network-level anomaly detection product built around PCAP ingestion, Zeek log extraction, feature engineering, anomaly scoring, Gemini explanations, and a browser dashboard. The default runtime product name is `A.T.H.E.N.A.`, but it is configurable.
+Network-level anomaly detection product built around PCAP ingestion, Zeek log extraction, feature engineering, anomaly scoring, OpenRouter explanations, and a browser dashboard. The default runtime product name is `A.T.H.E.N.A.`, but it is configurable.
 
 The first complete implementation targets repeatable PCAP analysis. The input layer also supports bounded live Zeek interface captures and continuous live monitor sessions that run repeated bounded Zeek capture segments.
 
@@ -13,7 +13,7 @@ The first complete implementation targets repeatable PCAP analysis. The input la
 - Detect high-confidence repeated authentication-service bursts that TCP-state-only anomaly scoring can miss.
 - Score flows with a deterministic baseline anomaly model.
 - Load a trained host-window IsolationForest artifact or JSON rule artifact, with fallback behavior for missing default artifacts.
-- Generate Gemini explanations when configured, with a local fallback.
+- Generate OpenRouter explanations with free models when configured, with a local fallback.
 - Persist uploaded PCAPs, analysis jobs, and generated alerts in SQLite.
 - Persist Zeek weird-log findings separately from ML alerts for packet-level evidence review.
 - Support a Postgres-ready SQLAlchemy store and Redis/RQ analysis queue mode for Docker.
@@ -153,7 +153,7 @@ IsolationForest score + high-confidence behavioral checks
 Persisted alert with representative Zeek evidence
         |
         v
-Gemini explanation or deterministic local explanation
+OpenRouter explanation or deterministic local explanation
 ```
 
 ### Zeek output
@@ -246,7 +246,11 @@ regression cases. The full upstream Zeek checkout remains ignored.
 
 ### LLM stage
 
-The LLM does not detect anomalies and does not receive the raw PCAP. It receives the representative flow, the model score/threshold/severity, and the model-generated reasons. Gemini is asked for a structured category, summary, grounded evidence, and recommended actions. If Gemini is disabled, unconfigured, unavailable, or returns invalid JSON, a deterministic local explanation is generated instead.
+The LLM does not detect anomalies and does not receive the raw PCAP. For each alert, the pipeline builds a bounded explanation context containing the complete source-host window, observed connection and HTTP rates, endpoint concentration, failed/short/zero-response ratios, a representative flow sample, correlated Zeek findings, model score/threshold/reasons, and original-scale comparisons with the trained feature p95 values.
+
+Before OpenRouter is called, deterministic context logic assigns a cautious traffic category such as `possible single-source HTTP DoS`, `possible distributed HTTP DoS`, or `possible TCP port scan`. The distinction is evidence-based: a single observed source is never presented as DDoS. The selected OpenRouter model explains this supplied assessment but does not choose a different attack label or change alert severity. Its structured response includes a summary, grounded evidence, plausible benign alternatives, limitations, and recommended actions. Grounded evidence stored with the alert is derived by the application from the supplied context rather than accepted blindly from generated prose.
+
+If OpenRouter is disabled, unconfigured, unavailable, rate-limited, or returns invalid JSON, the same context drives a deterministic local explanation. The stored explanation exposes `provider`, `model`, `used_fallback`, and a sanitized `failure_reason`, so the dashboard makes it clear whether OpenRouter actually ran.
 
 In both cases the explanation is advisory. Zeek supplies packet-derived evidence, the IsolationForest makes the anomaly decision, and the LLM turns those results into analyst-facing language.
 
@@ -274,7 +278,7 @@ normal alert rate rose to 9.42%.
 
 ## Environment
 
-Copy `.env.example` to `.env` and set `GEMINI_API_KEY` when Gemini explanations are needed. Do not commit `.env`.
+Copy `.env.example` to `.env` and set `OPENROUTER_API_KEY` when hosted explanations are needed. The default `OPENROUTER_MODEL=openrouter/free` lets OpenRouter select an available free model that supports the structured-output request. Set `OPENROUTER_MODEL` to a specific OpenRouter model slug when deterministic model selection matters. Free-model availability and rate limits are controlled by OpenRouter. Do not commit `.env`.
 
 Set `APP_NAME`, `VITE_APP_NAME`, and `VITE_APP_SUBTITLE` to rename the backend API and frontend UI without code changes.
 
@@ -307,6 +311,14 @@ curl -X POST http://localhost:8000/analysis/live-zeek/monitors/start \
 
 curl -X POST http://localhost:8000/analysis/live-zeek/monitors/{monitor_id}/stop
 ```
+
+While a live job is running, Zeek log changes are parsed and scored approximately
+every two seconds. The job detail, flow and host-window features, Zeek findings,
+and model alerts are persisted as partial results and update in the dashboard
+without waiting for the capture segment to end. Final job completion replaces
+the partial snapshot without duplicating security events. A new alert is shown
+before any LLM latency, then the same live event is updated when its explanation
+is available.
 
 Run the Docker demo E2E test against the Compose stack with:
 

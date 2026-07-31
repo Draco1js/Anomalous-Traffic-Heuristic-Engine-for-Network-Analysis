@@ -209,6 +209,17 @@ class SQLiteStore:
             )
         return self.get_live_monitor(monitor_id)
 
+    def mark_active_live_monitors_stopped(self) -> int:
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE live_monitor_sessions
+                SET status = 'stopped', updated_at = CURRENT_TIMESTAMP, stopped_at = CURRENT_TIMESTAMP
+                WHERE status IN ('running', 'stopping')
+                """
+            )
+        return cursor.rowcount
+
     def fail_live_monitor(self, monitor_id: str, error: str) -> dict[str, Any]:
         with self._connect() as connection:
             connection.execute(
@@ -224,7 +235,22 @@ class SQLiteStore:
     def mark_job_running(self, job_id: str) -> None:
         self._update_job(job_id, status="running")
 
+    def update_job_progress(self, job_id: str, report: AnalysisReport) -> dict[str, Any]:
+        self._save_job_report(job_id, report, status="running", partial=True)
+        return self.get_job(job_id)
+
     def complete_job(self, job_id: str, report: AnalysisReport) -> dict[str, Any]:
+        self._save_job_report(job_id, report, status="completed", partial=False)
+        return self.get_job(job_id)
+
+    def _save_job_report(
+        self,
+        job_id: str,
+        report: AnalysisReport,
+        *,
+        status: str,
+        partial: bool,
+    ) -> None:
         with self._connect() as connection:
             connection.execute(
                 """
@@ -233,36 +259,70 @@ class SQLiteStore:
                     analysis_detail_json = ?, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ?
                 """,
-                ("completed", report.total_records, report.total_flows, _json(_analysis_detail(report)), job_id),
+                (status, report.total_records, report.total_flows, _json(_analysis_detail(report, partial=partial)), job_id),
             )
+
+            existing_alert_rows = connection.execute(
+                "SELECT id, flow_id FROM anomaly_alerts WHERE job_id = ? ORDER BY created_at",
+                (job_id,),
+            ).fetchall()
+            alert_ids: dict[str, str] = {}
+            duplicate_alert_ids: list[str] = []
+            for row in existing_alert_rows:
+                if row["flow_id"] in alert_ids:
+                    duplicate_alert_ids.append(row["id"])
+                else:
+                    alert_ids[row["flow_id"]] = row["id"]
+            current_alert_keys = {alert.flow.flow_id for alert in report.alerts}
+            stale_alert_ids = [
+                row["id"]
+                for row in existing_alert_rows
+                if row["flow_id"] not in current_alert_keys
+            ]
+            for alert_id in {*stale_alert_ids, *duplicate_alert_ids}:
+                connection.execute("DELETE FROM anomaly_alerts WHERE id = ?", (alert_id,))
+
             for alert in report.alerts:
-                connection.execute(
-                    """
-                    INSERT INTO anomaly_alerts
-                    (id, job_id, flow_id, severity, score, flow_json, anomaly_json, explanation_json)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        str(uuid4()),
-                        job_id,
-                        alert.flow.flow_id,
-                        alert.anomaly.severity,
-                        alert.anomaly.score,
-                        _json(asdict(alert.flow)),
-                        _json(asdict(alert.anomaly)),
-                        _json(asdict(alert.explanation)) if alert.explanation else None,
-                    ),
-                )
+                alert_id = alert_ids.get(alert.flow.flow_id)
+                values = _alert_values(alert)
+                if alert_id:
+                    connection.execute(
+                        """
+                        UPDATE anomaly_alerts
+                        SET severity = ?, score = ?, flow_json = ?, anomaly_json = ?, explanation_json = ?
+                        WHERE id = ?
+                        """,
+                        (*values, alert_id),
+                    )
+                else:
+                    connection.execute(
+                        """
+                        INSERT INTO anomaly_alerts
+                        (id, job_id, flow_id, severity, score, flow_json, anomaly_json, explanation_json)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (str(uuid4()), job_id, alert.flow.flow_id, *values),
+                    )
+
+            existing_finding_rows = connection.execute(
+                "SELECT * FROM zeek_findings WHERE job_id = ? ORDER BY created_at",
+                (job_id,),
+            ).fetchall()
+            finding_ids = {_finding_row_key(row): row["id"] for row in existing_finding_rows}
+            current_finding_keys = {_finding_key(finding) for finding in report.zeek_findings}
+            for row in existing_finding_rows:
+                if _finding_row_key(row) not in current_finding_keys:
+                    connection.execute("DELETE FROM zeek_findings WHERE id = ?", (row["id"],))
             for finding in report.zeek_findings:
-                connection.execute(
-                    """
-                    INSERT INTO zeek_findings
-                    (id, job_id, log_type, name, source, ts, uid, notice, severity, record_json)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    _finding_values(job_id, finding),
-                )
-        return self.get_job(job_id)
+                if _finding_key(finding) not in finding_ids:
+                    connection.execute(
+                        """
+                        INSERT INTO zeek_findings
+                        (id, job_id, log_type, name, source, ts, uid, notice, severity, record_json)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        _finding_values(job_id, finding),
+                    )
 
     def fail_job(self, job_id: str, error: str) -> dict[str, Any]:
         self._update_job(job_id, status="failed", error=error)
@@ -389,6 +449,24 @@ def _finding_values(job_id: str, finding: ZeekFinding) -> tuple[Any, ...]:
     )
 
 
+def _alert_values(alert: Alert) -> tuple[Any, ...]:
+    return (
+        alert.anomaly.severity,
+        alert.anomaly.score,
+        _json(asdict(alert.flow)),
+        _json(asdict(alert.anomaly)),
+        _json(asdict(alert.explanation)) if alert.explanation else None,
+    )
+
+
+def _finding_key(finding: ZeekFinding) -> tuple[Any, ...]:
+    return (finding.log_type, finding.name, finding.source, finding.timestamp, finding.uid)
+
+
+def _finding_row_key(row: sqlite3.Row) -> tuple[Any, ...]:
+    return (row["log_type"], row["name"], row["source"], row["ts"], row["uid"])
+
+
 def _ensure_job_schema(connection: sqlite3.Connection) -> None:
     columns = {row["name"]: row for row in connection.execute("PRAGMA table_info(analysis_jobs)").fetchall()}
     pcap_column = columns.get("pcap_id")
@@ -476,7 +554,7 @@ def _decode_finding(row: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
-def _analysis_detail(report: AnalysisReport) -> dict[str, Any]:
+def _analysis_detail(report: AnalysisReport, *, partial: bool = False) -> dict[str, Any]:
     return {
         "input": {
             "kind": report.input.kind,
@@ -491,6 +569,7 @@ def _analysis_detail(report: AnalysisReport) -> dict[str, Any]:
         "host_window_features": [feature.model_dump() for feature in report.host_window_features],
         "alert_count": len(report.alerts),
         "finding_count": len(report.zeek_findings),
+        "is_partial": partial,
     }
 
 
@@ -504,4 +583,5 @@ def _empty_analysis_detail() -> dict[str, Any]:
         "host_window_features": [],
         "alert_count": 0,
         "finding_count": 0,
+        "is_partial": False,
     }

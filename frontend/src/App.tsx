@@ -68,6 +68,7 @@ function Dashboard() {
   const [selectedPcapId, setSelectedPcapId] = useState<string | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<SelectedEvent>(null);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const [followLiveJobs, setFollowLiveJobs] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [liveInterface, setLiveInterface] = useState("");
   const [liveDuration, setLiveDuration] = useState(60);
@@ -91,8 +92,16 @@ function Dashboard() {
       return jobs.some((job) => job.status === "queued" || job.status === "running") ? 1500 : 5000;
     },
   });
-  const alertsQuery = useQuery({ queryKey: ["alerts"], queryFn: listAlerts, refetchInterval: 5000 });
-  const zeekFindingsQuery = useQuery({ queryKey: ["zeek-findings"], queryFn: listZeekFindings, refetchInterval: 5000 });
+  const alertsQuery = useQuery({
+    queryKey: ["alerts"],
+    queryFn: listAlerts,
+    refetchInterval: () => hasActiveJobs(jobsQuery.data) ? 1500 : 5000,
+  });
+  const zeekFindingsQuery = useQuery({
+    queryKey: ["zeek-findings"],
+    queryFn: listZeekFindings,
+    refetchInterval: () => hasActiveJobs(jobsQuery.data) ? 1500 : 5000,
+  });
   const metricsQuery = useQuery({ queryKey: ["metrics"], queryFn: getMetricsSummary, refetchInterval: 5000 });
   const interfacesQuery = useQuery({ queryKey: ["capture-interfaces"], queryFn: listCaptureInterfaces });
   const liveMonitorsQuery = useQuery({ queryKey: ["live-monitors"], queryFn: listLiveMonitors, refetchInterval: 5000 });
@@ -101,6 +110,7 @@ function Dashboard() {
     queryKey: ["alert", selectedEvent?.kind === "alert" ? selectedEvent.id : null],
     queryFn: () => getAlert(selectedEvent?.id as string),
     enabled: selectedEvent?.kind === "alert",
+    refetchInterval: () => hasActiveJobs(jobsQuery.data) ? 1500 : false,
   });
   const selectedJobQuery = useQuery({
     queryKey: ["job-detail", selectedJobId],
@@ -132,10 +142,15 @@ function Dashboard() {
 
   useEffect(() => {
     if (!jobs.length) return;
-    if (!selectedJobId || !jobs.some((job) => job.id === selectedJobId)) {
+    const activeLiveJob = followLiveJobs
+      ? jobs.find((job) => job.input_kind === "live_zeek" && (job.status === "queued" || job.status === "running"))
+      : null;
+    if (activeLiveJob && activeLiveJob.id !== selectedJobId) {
+      setSelectedJobId(activeLiveJob.id);
+    } else if (!selectedJobId || (!followLiveJobs && !jobs.some((job) => job.id === selectedJobId))) {
       setSelectedJobId(jobs[0].id);
     }
-  }, [jobs, selectedJobId]);
+  }, [followLiveJobs, jobs, selectedJobId]);
 
   useEffect(() => {
     if (!securityEvents.length) return;
@@ -158,7 +173,9 @@ function Dashboard() {
   const startMutation = useMutation({
     mutationFn: startAnalysis,
     onSuccess: (job) => {
+      setFollowLiveJobs(false);
       setSelectedJobId(job.id);
+      prependJob(queryClient, job);
       setNotice(`Analysis job ${job.status}`);
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
       void queryClient.invalidateQueries({ queryKey: ["metrics"] });
@@ -171,7 +188,9 @@ function Dashboard() {
   const liveMutation = useMutation({
     mutationFn: startLiveAnalysis,
     onSuccess: (job) => {
+      setFollowLiveJobs(true);
       setSelectedJobId(job.id);
+      prependJob(queryClient, job);
       setNotice(`Live capture job ${job.status}`);
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
       void queryClient.invalidateQueries({ queryKey: ["metrics"] });
@@ -184,6 +203,7 @@ function Dashboard() {
   const liveMonitorMutation = useMutation({
     mutationFn: startLiveMonitor,
     onSuccess: (monitor) => {
+      setFollowLiveJobs(true);
       setNotice(`Live monitor ${monitor.status}`);
       void queryClient.invalidateQueries({ queryKey: ["live-monitors"] });
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
@@ -233,6 +253,7 @@ function Dashboard() {
   }
 
   function selectSecurityEvent(event: SecurityEvent) {
+    setFollowLiveJobs(false);
     setSelectedEvent({ kind: event.kind, id: event.id });
     setSelectedJobId(event.kind === "alert" ? event.alert.job_id : event.finding.job_id);
   }
@@ -304,7 +325,7 @@ function Dashboard() {
       </section>
 
       <section className="workspace">
-        <div className="primary-column">
+        <div className="capture-stack">
           <section className="panel upload-panel">
             <div className="upload-copy">
               <h2>PCAP Intake</h2>
@@ -397,8 +418,10 @@ function Dashboard() {
               )}
             </div>
           </section>
+        </div>
 
-          <section className="panel">
+        <div className="linked-panels" aria-label="Analysis jobs and selected scan detail">
+          <section className="panel list-panel">
             <PanelHeader
               title="Analysis Jobs"
               action={
@@ -410,17 +433,38 @@ function Dashboard() {
             <div className="job-list">
               {jobs.length ? (
                 jobs.map((job) => (
-                  <JobItem key={job.id} job={job} selected={selectedJobId === job.id} onSelect={() => setSelectedJobId(job.id)} />
+                  <JobItem
+                    key={job.id}
+                    job={job}
+                    selected={selectedJobId === job.id}
+                    onSelect={() => {
+                      setFollowLiveJobs(false);
+                      setSelectedJobId(job.id);
+                    }}
+                  />
                 ))
               ) : (
                 <EmptyState text={jobsQuery.isLoading ? "Loading jobs" : "No analysis jobs recorded"} />
               )}
             </div>
           </section>
+
+          <section className="panel detail-panel">
+            <PanelHeader title="Selected Scan Detail" />
+            {selectedJobQuery.data ? (
+              <ScanDetail job={selectedJobQuery.data} />
+            ) : selectedJobQuery.isLoading ? (
+              <EmptyState text="Loading scan detail" />
+            ) : selectedJobQuery.isError ? (
+              <EmptyState text={`Scan detail unavailable: ${errorMessage(selectedJobQuery.error)}`} />
+            ) : (
+              <EmptyState text="Select an analysis job" />
+            )}
+          </section>
         </div>
 
-        <div className="secondary-column">
-          <section className="panel alerts-panel">
+        <div className="linked-panels" aria-label="Security events and selected event detail">
+          <section className="panel alerts-panel list-panel">
             <PanelHeader
               title="Security Events"
               action={
@@ -446,7 +490,7 @@ function Dashboard() {
           </section>
 
           <section className="panel detail-panel">
-            <PanelHeader title="Event Detail" />
+            <PanelHeader title="Selected Event Detail" />
             {selectedEvent?.kind === "finding" && selectedFinding ? (
               <FindingDetail finding={selectedFinding} />
             ) : selectedAlertQuery.data ? (
@@ -455,19 +499,6 @@ function Dashboard() {
               <EmptyState text="Loading event detail" />
             ) : (
               <EmptyState text="Select a security event" />
-            )}
-          </section>
-
-          <section className="panel detail-panel">
-            <PanelHeader title="Scan Detail" />
-            {selectedJobQuery.data ? (
-              <ScanDetail job={selectedJobQuery.data} />
-            ) : selectedJobQuery.isLoading ? (
-              <EmptyState text="Loading scan detail" />
-            ) : selectedJobQuery.isError ? (
-              <EmptyState text={`Scan detail unavailable: ${errorMessage(selectedJobQuery.error)}`} />
-            ) : (
-              <EmptyState text="Select an analysis job" />
             )}
           </section>
         </div>
@@ -615,7 +646,12 @@ function JobItem({ job, selected, onSelect }: { job: AnalysisJob; selected: bool
   const errorSummary = job.error ? summarizeJobError(job.error) : null;
   const title = job.display_name || (job.input_kind === "live_zeek" ? `live:${job.input_location}` : "PCAP analysis");
   return (
-    <button type="button" className={`job-item ${selected ? "selected" : ""}`} onClick={onSelect}>
+    <button
+      type="button"
+      className={`job-item ${selected ? "selected" : ""}`}
+      aria-current={selected ? "true" : undefined}
+      onClick={onSelect}
+    >
       <StatusIcon status={job.status} />
       <div>
         <strong>{job.status}</strong>
@@ -669,16 +705,26 @@ function SecurityEventRow({ event, selected, onSelect }: { event: SecurityEvent;
   if (event.kind === "alert") {
     const alert = event.alert;
     return (
-      <button type="button" className={`alert-row ${selected ? "selected" : ""}`} onClick={onSelect}>
+      <button
+        type="button"
+        className={`alert-row ${selected ? "selected" : ""}`}
+        aria-current={selected ? "true" : undefined}
+        onClick={onSelect}
+      >
         <SeverityBadge severity={alert.severity} />
         <span className="alert-flow"><SourceLabel source="ML model" /> {alert.flow.source_ip}{" -> "}{alert.flow.destination_ip}</span>
-        <span className="score">{Math.round(alert.score * 100)}%</span>
+        <span className="score">{alert.score.toFixed(3)}</span>
       </button>
     );
   }
   const finding = event.finding;
   return (
-    <button type="button" className={`alert-row ${selected ? "selected" : ""}`} onClick={onSelect}>
+    <button
+      type="button"
+      className={`alert-row ${selected ? "selected" : ""}`}
+      aria-current={selected ? "true" : undefined}
+      onClick={onSelect}
+    >
       <FindingBadge severity={finding.severity} />
       <span className="alert-flow"><SourceLabel source="Zeek" /> {finding.name}</span>
       <span className="score">{finding.source}</span>
@@ -691,7 +737,7 @@ function AlertDetail({ alert }: { alert: AlertRecord }) {
     <div className="detail-stack">
       <div className="detail-head">
         <SeverityBadge severity={alert.severity} />
-        <strong>{Math.round(alert.score * 100)}% score</strong>
+        <strong>Anomaly score {alert.score.toFixed(4)} · threshold {alert.anomaly.threshold.toFixed(4)}</strong>
       </div>
       <dl className="evidence-grid">
         <div>
@@ -729,20 +775,32 @@ function AlertDetail({ alert }: { alert: AlertRecord }) {
       </div>
       <div>
         <SourcedHeading source="LLM">Explanation</SourcedHeading>
+        <p className="explanation-meta">
+          {alert.explanation
+            ? `${alert.explanation.provider}/${alert.explanation.model}${
+                alert.explanation.used_fallback ? " · local fallback" : ""
+              }`
+            : "No explanation provider"}
+        </p>
+        {alert.explanation?.category ? <p><strong>{alert.explanation.category}</strong></p> : null}
         <p className="explanation">{alert.explanation?.text ?? "No explanation stored"}</p>
+        {alert.explanation?.failure_reason ? (
+          <p className="explanation-warning">Fallback reason: {alert.explanation.failure_reason}</p>
+        ) : null}
+        {alert.explanation?.context_summary ? (
+          <ExplanationContextSummary context={alert.explanation.context_summary} />
+        ) : null}
         {alert.explanation?.evidence?.length ? (
-          <ul className="reason-list">
-            {alert.explanation.evidence.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
+          <ExplanationList title="Grounded evidence" items={alert.explanation.evidence} />
+        ) : null}
+        {alert.explanation?.benign_alternatives?.length ? (
+          <ExplanationList title="Benign alternatives" items={alert.explanation.benign_alternatives} />
+        ) : null}
+        {alert.explanation?.limitations?.length ? (
+          <ExplanationList title="Limitations" items={alert.explanation.limitations} />
         ) : null}
         {alert.explanation?.recommended_actions?.length ? (
-          <ul className="reason-list">
-            {alert.explanation.recommended_actions.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
+          <ExplanationList title="Recommended actions" items={alert.explanation.recommended_actions} />
         ) : null}
       </div>
       <div>
@@ -753,6 +811,48 @@ function AlertDetail({ alert }: { alert: AlertRecord }) {
         <SourcedHeading source="ML model">Anomaly Result</SourcedHeading>
         <pre className="evidence-json" aria-label="Alert anomaly result JSON">{JSON.stringify(alert.anomaly, null, 2)}</pre>
       </div>
+    </div>
+  );
+}
+
+function ExplanationList({ title, items }: { title: string; items: string[] }) {
+  return (
+    <div className="explanation-section">
+      <strong>{title}</strong>
+      <ul className="reason-list">
+        {items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ExplanationContextSummary({ context }: { context: Record<string, unknown> }) {
+  const rows = [
+    ["Connections", context.connection_count],
+    ["Connections/s", context.connections_per_second],
+    ["HTTP events", context.http_event_count],
+    ["HTTP events/s", context.http_events_per_second],
+    ["Failed", context.failed_connection_count],
+    ["Observed span", context.observed_span_seconds == null ? null : `${context.observed_span_seconds}s`],
+    ["Destination", context.dominant_destination_ip],
+    ["Port", context.dominant_destination_port],
+    ["Sources", context.sources_targeting_dominant_endpoint],
+  ].filter((row): row is [string, unknown] => row[1] !== undefined && row[1] !== null);
+
+  if (!rows.length) return null;
+  return (
+    <div className="explanation-section">
+      <strong>Window context</strong>
+      <dl className="evidence-grid compact-evidence-grid">
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{String(value)}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
@@ -794,12 +894,24 @@ function ScanDetail({ job }: { job: JobDetail }) {
   const detail = job.analysis_detail;
   const logCounts = countZeekRecords(detail.zeek_records);
   const zeekFindings = job.zeek_findings;
+  const isStreaming = job.input_kind === "live_zeek" && job.status === "running";
   return (
     <div className="detail-stack">
       <div className="detail-head">
         <StatusIcon status={job.status} />
         <strong>{job.display_name || job.input_location || job.id}</strong>
+        {isStreaming ? (
+          <span className="live-stream-badge" role="status">
+            <Activity size={14} aria-hidden="true" />
+            Streaming live
+          </span>
+        ) : null}
       </div>
+      {isStreaming ? (
+        <p className="live-stream-copy">
+          Zeek records, model features, findings, and alerts update while this capture is running.
+        </p>
+      ) : null}
       <dl className="evidence-grid">
         <div>
           <dt>Status</dt>
@@ -924,6 +1036,17 @@ function countZeekRecords(records: JobDetail["analysis_detail"]["zeek_records"])
     counts[record.log_type] = (counts[record.log_type] ?? 0) + 1;
     return counts;
   }, {});
+}
+
+function hasActiveJobs(jobs: AnalysisJob[] | undefined) {
+  return jobs?.some((job) => job.status === "queued" || job.status === "running") ?? false;
+}
+
+function prependJob(queryClient: QueryClient, job: AnalysisJob) {
+  queryClient.setQueryData<AnalysisJob[]>(["jobs"], (current = []) => [
+    job,
+    ...current.filter((existing) => existing.id !== job.id),
+  ]);
 }
 
 function modelModeLabel(status: ModelStatus) {

@@ -126,6 +126,35 @@ class AnomalyResult:
 
 
 @dataclass(frozen=True)
+class BaselineComparison:
+    feature: str
+    observed: float
+    baseline_p95: float
+    multiple: float | None = None
+
+
+@dataclass(frozen=True)
+class TrafficAssessment:
+    category: str
+    summary: str
+    supporting_evidence: tuple[str, ...] = ()
+    benign_alternatives: tuple[str, ...] = ()
+    limitations: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class AlertExplanationContext:
+    flow: FlowFeature
+    anomaly: AnomalyResult
+    host_window: HostWindowFeature | None = None
+    related_flow_sample: tuple[FlowFeature, ...] = ()
+    correlated_findings: tuple[ZeekFinding, ...] = ()
+    baseline_comparisons: tuple[BaselineComparison, ...] = ()
+    assessment: TrafficAssessment | None = None
+    context_summary: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class LlmExplanation:
     provider: str
     model: str
@@ -136,6 +165,10 @@ class LlmExplanation:
     evidence: tuple[str, ...] = ()
     recommended_actions: tuple[str, ...] = ()
     protocol_context: tuple[str, ...] = ()
+    benign_alternatives: tuple[str, ...] = ()
+    limitations: tuple[str, ...] = ()
+    context_summary: dict[str, Any] = field(default_factory=dict)
+    failure_reason: str | None = None
 
 
 @dataclass(frozen=True)

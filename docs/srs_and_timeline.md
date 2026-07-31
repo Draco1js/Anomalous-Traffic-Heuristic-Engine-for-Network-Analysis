@@ -22,7 +22,7 @@ The system captures network traffic or accepts manual PCAP captures, uses Zeek t
 
 1. Ingestion Layer: Zeek converts PCAP traffic into structured logs such as `conn.log`, `dns.log`, `http.log`, and `weird.log`.
 2. ML Pipeline: Zeek records are converted into flow-level evidence plus fixed-window source-host behavioral features. The behavioral rows are scored with unsupervised anomaly models, without relying on signature-based detection.
-3. LLM Explanation Layer: Anomaly features are passed through a structured explanation prompt with Gemini support and deterministic local fallback.
+3. LLM Explanation Layer: Anomaly features are passed through a structured explanation prompt with OpenRouter free-model support and deterministic local fallback.
 4. Application Layer: FastAPI orchestrates uploads, analysis jobs, persistence, and alerts; React visualizes traffic summary, alert feed, job history, severity metrics, LLM text, and flow evidence.
 
 ## Functional Requirements Status
@@ -39,7 +39,7 @@ The system captures network traffic or accepts manual PCAP captures, uses Zeek t
 
 3. LLM Layer
    Status: Mostly complete for POC.
-   Complete: Gemini integration, strict structured JSON response contract, protocol context lookup, deterministic local structured fallback.
+   Complete: OpenRouter integration, strict structured JSON response contract, protocol context lookup, deterministic local structured fallback.
    Remaining: richer RAG/context sources and latency benchmark.
 
 4. Dashboard Layer
@@ -58,7 +58,7 @@ The system captures network traffic or accepts manual PCAP captures, uses Zeek t
 | --- | --- | --- | --- |
 | 1 | Acquire CICIDS2017/CTU-13 PCAPs, identify `conn.log` features, create mock/generated data. | Configure Zeek locally/Docker, export Zeek JSON logs, scaffold FastAPI services. | Zeek outputs JSON from sample PCAP; dev repo structure locked. |
 | 2 | Build host-window preprocessing, train IsolationForest/autoencoder candidate, save artifact, feature manifest, and inference class. | Create SQLite/Postgres schema, alert/job APIs, background worker. | Reproducible anomaly scores and persisted alerts through API. |
-| 3 | Implement Gemini/local LLM explanation layer, structured prompt contract, protocol context lookup. | Build React dashboard, alert list, severity indicators, metrics charts, React Query API state. | Explanations and dashboard render dummy and real anomalies. |
+| 3 | Implement OpenRouter/local LLM explanation layer, structured prompt contract, protocol context lookup. | Build React dashboard, alert list, severity indicators, metrics charts, React Query API state. | Explanations and dashboard render dummy and real anomalies. |
 | 4 | Connect ML output to LLM prompt trigger and optimize prompt payloads. | Wire Zeek output to backend parser, worker pipeline, alert detail view. | PCAP upload generates Zeek logs, ML alert, LLM explanation, DB row, and UI update. |
 | 5 | Tune thresholds, benchmark LLM latency, add inference/preprocessing tests. | Docker Compose packaging, UI polish, edge cases, deployment docs. | Dockerized POC with reproducible demo script and handover docs. |
 
@@ -68,7 +68,7 @@ Completed from the target plan:
 
 1. Week 1 core setup: Zeek PCAP path, bounded live Zeek runner path, JSON log parsing, service-oriented backend structure.
 2. Week 2 core engine: SQLite/Postgres stores, migrations, API endpoints, Redis/RQ worker, host-window IsolationForest artifact path with saved feature manifest.
-3. Week 3 UI/LLM: React dashboard plus Gemini/fallback structured explanation support exist.
+3. Week 3 UI/LLM: React dashboard plus OpenRouter/fallback structured explanation support exist.
 4. Week 4 PCAP E2E: Docker Compose E2E test confirms real PCAP upload, Zeek extraction, worker execution, and completed job.
 5. Week 5 partial packaging: Docker Compose, docs, tests, security headers, persisted Zeek findings, segment-based continuous monitoring, and dashboard evidence review exist.
 

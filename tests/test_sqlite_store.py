@@ -95,6 +95,28 @@ def test_sqlite_store_returns_completed_job_detail(tmp_path: Path) -> None:
     assert detail["analysis_detail"]["flow_features"][0]["destination_port"] == 443
 
 
+def test_sqlite_store_replaces_live_progress_without_duplicate_events(tmp_path: Path) -> None:
+    store = SQLiteStore(tmp_path / "test.sqlite3")
+    job = store.create_live_job("en0", 60)
+    store.mark_job_running(job["id"])
+
+    progress = store.update_job_progress(job["id"], _report())
+    partial_detail = store.get_job_detail(job["id"])
+    alert_id = partial_detail["alerts"][0]["id"]
+    finding_id = partial_detail["zeek_findings"][0]["id"]
+    completed = store.complete_job(job["id"], _report())
+    final_detail = store.get_job_detail(job["id"])
+
+    assert progress["status"] == "running"
+    assert partial_detail["analysis_detail"]["is_partial"] is True
+    assert completed["status"] == "completed"
+    assert final_detail["analysis_detail"]["is_partial"] is False
+    assert [alert["id"] for alert in final_detail["alerts"]] == [alert_id]
+    assert [finding["id"] for finding in final_detail["zeek_findings"]] == [finding_id]
+    assert len(store.list_alerts()) == 1
+    assert len(store.list_zeek_findings()) == 1
+
+
 def test_sqlite_store_creates_live_job(tmp_path: Path) -> None:
     store = SQLiteStore(tmp_path / "test.sqlite3")
 
@@ -123,6 +145,23 @@ def test_sqlite_store_creates_and_stops_live_monitor(tmp_path: Path) -> None:
     assert stopped["jobs_started"] == 1
     assert summary["live_monitors"] == 1
     assert summary["active_monitors"] == 0
+
+
+def test_sqlite_store_stops_active_live_monitors_after_restart(tmp_path: Path) -> None:
+    store = SQLiteStore(tmp_path / "test.sqlite3")
+    running = store.create_live_monitor("en0", 5)
+    stopping = store.create_live_monitor("en1", 5)
+    already_stopped = store.create_live_monitor("en2", 5)
+    store.request_stop_live_monitor(stopping["id"])
+    store.mark_live_monitor_stopped(already_stopped["id"])
+
+    reconciled = store.mark_active_live_monitors_stopped()
+
+    assert reconciled == 2
+    assert store.get_live_monitor(running["id"])["status"] == "stopped"
+    assert store.get_live_monitor(stopping["id"])["status"] == "stopped"
+    assert store.get_live_monitor(already_stopped["id"])["status"] == "stopped"
+    assert store.metrics_summary()["active_monitors"] == 0
 
 
 def test_sqlite_store_lists_jobs_with_limit_and_summary(tmp_path: Path) -> None:

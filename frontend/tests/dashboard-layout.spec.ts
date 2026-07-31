@@ -119,7 +119,7 @@ test("dashboard stays responsive and avoids raw command overflow", async ({ page
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 
-  const workspaceColumns = await page.locator(".workspace").evaluate((element) => getComputedStyle(element).gridTemplateColumns);
+  const workspaceColumns = await page.locator(".linked-panels").first().evaluate((element) => getComputedStyle(element).gridTemplateColumns);
   if (page.viewportSize() && page.viewportSize()!.width <= 1180) {
     expect(workspaceColumns.split(" ").length).toBe(1);
   }

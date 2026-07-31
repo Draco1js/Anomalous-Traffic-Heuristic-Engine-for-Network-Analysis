@@ -15,7 +15,7 @@ COPY pyproject.toml README.md alembic.ini ./
 RUN mkdir -p backend/app ml llm \
     && touch backend/app/__init__.py ml/__init__.py llm/__init__.py
 RUN python3 -m venv /opt/venv \
-    && pip install --no-cache-dir -e ".[llm]"
+    && pip install --no-cache-dir -e .
 
 COPY backend ./backend
 COPY ml ./ml

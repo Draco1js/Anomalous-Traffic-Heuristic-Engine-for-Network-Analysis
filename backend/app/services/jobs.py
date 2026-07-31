@@ -30,6 +30,9 @@ class JobStore(Protocol):
     def complete_job(self, job_id: str, report: AnalysisReport) -> dict:
         ...
 
+    def update_job_progress(self, job_id: str, report: AnalysisReport) -> dict:
+        ...
+
     def fail_job(self, job_id: str, error: str) -> dict:
         ...
 
@@ -47,7 +50,7 @@ class AnalysisJobService:
         queue: QueueClient | None = None,
     ) -> None:
         self.store = store
-        self.analyze_func = analyze_func or analyze_input
+        self.analyze_func = analyze_func
         self.queue = queue
 
     def start_pcap_analysis(self, pcap_id: str, *, run_inline: bool = True) -> dict:
@@ -85,7 +88,15 @@ class AnalysisJobService:
         self.store.mark_job_running(job["id"])
 
         try:
-            report = self.analyze_func(self._source_for_job(job))
+            source = self._source_for_job(job)
+            if self.analyze_func is None:
+                progress_callback = lambda partial_report: self.store.update_job_progress(job["id"], partial_report)
+                report = analyze_input(
+                    source,
+                    progress_callback=progress_callback if job.get("input_kind") == "live_zeek" else None,
+                )
+            else:
+                report = self.analyze_func(source)
         except Exception as exc:
             return self.store.fail_job(job["id"], str(exc))
 

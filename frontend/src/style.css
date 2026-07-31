@@ -412,15 +412,32 @@ button,
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 0.95fr) minmax(360px, 1.05fr);
   gap: 18px;
 }
 
-.primary-column,
-.secondary-column {
+.capture-stack {
   display: grid;
   align-content: start;
   gap: 18px;
+}
+
+.linked-panels {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.8fr) minmax(0, 1.2fr);
+  align-items: start;
+  gap: 18px;
+  min-width: 0;
+}
+
+.linked-panels > .panel {
+  min-width: 0;
+}
+
+.list-panel .job-list,
+.list-panel .alert-table {
+  max-height: min(70vh, 720px);
+  overflow: auto;
+  scrollbar-gutter: stable;
 }
 
 .upload-panel {
@@ -574,6 +591,7 @@ button:disabled {
 .alert-row.selected {
   background: var(--accent-soft);
   color: var(--text-strong);
+  box-shadow: inset 4px 0 var(--accent-strong);
 }
 
 .row-main {
@@ -657,6 +675,7 @@ small {
 
 .job-item.selected {
   background: var(--accent-soft);
+  box-shadow: inset 4px 0 var(--accent-strong);
 }
 
 .job-item div {
@@ -744,6 +763,31 @@ small {
   color: var(--text-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.live-stream-badge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 5px 9px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.live-stream-badge svg {
+  animation: live-pulse 1.4s ease-in-out infinite;
+}
+
+.live-stream-copy {
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .evidence-grid {
@@ -884,6 +928,30 @@ dd {
   line-height: 1.5;
 }
 
+.explanation-meta {
+  margin: 0.25rem 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.explanation-warning {
+  color: var(--warning);
+  font-size: 0.82rem;
+}
+
+.explanation-section {
+  margin-top: 1rem;
+}
+
+.explanation-section > strong {
+  display: block;
+  margin-bottom: 0.4rem;
+}
+
+.compact-evidence-grid {
+  margin-top: 0.5rem;
+}
+
 .evidence-json {
   max-height: 220px;
   margin: 0;
@@ -925,8 +993,14 @@ dd {
   }
 }
 
+@keyframes live-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
 @media (max-width: 1180px) {
-  .workspace {
+  .linked-panels {
     grid-template-columns: 1fr;
   }
 
@@ -946,9 +1020,6 @@ dd {
     border-left: 1px solid var(--border-soft);
   }
 
-  .secondary-column {
-    min-width: 0;
-  }
 }
 
 @media (max-width: 680px) {

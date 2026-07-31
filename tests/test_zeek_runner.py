@@ -1,9 +1,10 @@
 from pathlib import Path
+import subprocess
 
 import pytest
 
 from backend.app.schemas.network import NetworkInput
-from backend.app.services.zeek import ZeekRunner, list_capture_interfaces
+from backend.app.services.zeek import ZeekRunner, list_capture_interfaces, parse_zeek_json_log
 
 
 def test_capture_interfaces_are_filtered_and_loopback_is_last(monkeypatch) -> None:
@@ -55,6 +56,61 @@ def test_zeek_runner_runs_bounded_live_capture(monkeypatch, tmp_path: Path) -> N
     assert started["timeout"] == 5
     assert len(log_paths) == 1
     assert log_paths[0].name == "conn.log"
+
+
+def test_zeek_runner_emits_changed_logs_during_live_capture(monkeypatch, tmp_path: Path) -> None:
+    snapshots: list[list[Path]] = []
+
+    class FakeProcess:
+        returncode = 0
+
+        def __init__(self, command, cwd, stdout, stderr, text) -> None:
+            self.cwd = Path(cwd)
+            self.calls = 0
+
+        def communicate(self, timeout=None):
+            self.calls += 1
+            if self.calls == 1:
+                (self.cwd / "conn.log").write_text(
+                    '{"uid":"C1","id.orig_h":"10.0.0.5"}\n',
+                    encoding="utf-8",
+                )
+                raise subprocess.TimeoutExpired("zeek", timeout)
+            return "", ""
+
+    monkeypatch.setattr("backend.app.services.zeek.shutil.which", lambda name: "/usr/local/bin/zeek")
+    monkeypatch.setattr("backend.app.services.zeek.subprocess.Popen", FakeProcess)
+
+    log_paths = ZeekRunner(
+        output_root=tmp_path / "zeek",
+        progress_interval_seconds=0.01,
+    ).run_with_progress(
+        NetworkInput(
+            kind="live_zeek",
+            location="en0",
+            display_name="live:en0",
+            metadata={"interface": "en0", "duration_seconds": 5},
+        ),
+        snapshots.append,
+    )
+
+    assert len(snapshots) == 1
+    assert snapshots[0][0].name == "conn.log"
+    assert log_paths == snapshots[0]
+
+
+def test_partial_live_log_ignores_only_an_incomplete_trailing_record(tmp_path: Path) -> None:
+    conn_log = tmp_path / "conn.log"
+    conn_log.write_text(
+        '{"uid":"C1","id.orig_h":"10.0.0.5"}\n{"uid":"C2"',
+        encoding="utf-8",
+    )
+
+    records = parse_zeek_json_log(conn_log, allow_trailing_partial=True)
+
+    assert [record.fields["uid"] for record in records] == ["C1"]
+    with pytest.raises(ValueError, match="Invalid JSON"):
+        parse_zeek_json_log(conn_log)
 
 
 def test_zeek_runner_rejects_unsafe_live_interface(monkeypatch, tmp_path: Path) -> None:

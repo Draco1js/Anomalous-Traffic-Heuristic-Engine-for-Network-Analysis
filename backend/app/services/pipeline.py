@@ -1,13 +1,25 @@
 from __future__ import annotations
 
+import json
+from dataclasses import replace
 from pathlib import Path
-from typing import Protocol
+from typing import Callable, Protocol
 
-from backend.app.schemas.network import Alert, AnalysisReport, FlowFeature, HostWindowFeature, NetworkInput, ZeekRecord
+from backend.app.schemas.network import (
+    Alert,
+    AlertExplanationContext,
+    AnalysisReport,
+    FlowFeature,
+    HostWindowFeature,
+    LlmExplanation,
+    NetworkInput,
+    ZeekRecord,
+)
 from backend.app.services.findings import extract_zeek_findings
 from backend.app.services.input_sources import NetworkInputSource
 from backend.app.services.zeek import ZeekRunner, parse_zeek_logs
-from llm.explain import GeminiExplainer
+from llm.context import build_alert_explanation_context
+from llm.explain import OpenRouterExplainer
 from ml.feature_engineering.features import build_flow_features, build_host_window_features
 from ml.inference.behavioral import detect_behavioral_anomalies
 from ml.inference.model_loader import AnomalyModel, load_anomaly_model
@@ -19,8 +31,11 @@ class LogRunner(Protocol):
 
 
 class Explainer(Protocol):
-    def explain(self, flow, anomaly):
+    def explain(self, context: AlertExplanationContext):
         ...
+
+
+ReportProgressCallback = Callable[[AnalysisReport], None]
 
 
 def analyze_input(
@@ -28,14 +43,67 @@ def analyze_input(
     runner: LogRunner | None = None,
     model: AnomalyModel | None = None,
     explainer: Explainer | None = None,
+    progress_callback: ReportProgressCallback | None = None,
 ) -> AnalysisReport:
     network_input = source.describe()
     runner = runner or ZeekRunner(output_root=Path("data/zeek_logs"))
     model = model or load_anomaly_model()
-    explainer = explainer or GeminiExplainer()
+    explainer = explainer or OpenRouterExplainer()
+    explanation_cache: dict[str, tuple[str, LlmExplanation]] = {}
 
-    log_paths = runner.run(network_input)
-    records: list[ZeekRecord] = parse_zeek_logs(log_paths)
+    run_with_progress = getattr(runner, "run_with_progress", None)
+    if network_input.kind == "live_zeek" and progress_callback is not None and callable(run_with_progress):
+        def emit_progress(paths: list[Path]) -> None:
+            partial_report = _build_report(
+                network_input,
+                paths,
+                model,
+                allow_trailing_partial=True,
+            )
+            cached_report, _ = _attach_explanations(
+                partial_report,
+                model,
+                explainer,
+                explanation_cache,
+                generate_missing=False,
+            )
+            progress_callback(cached_report)
+            explained_report, generated = _attach_explanations(
+                partial_report,
+                model,
+                explainer,
+                explanation_cache,
+                generate_missing=True,
+            )
+            if generated:
+                progress_callback(explained_report)
+
+        log_paths = run_with_progress(
+            network_input,
+            emit_progress,
+        )
+    else:
+        log_paths = runner.run(network_input)
+
+    final_report = _build_report(network_input, log_paths, model)
+    return _attach_explanations(
+        final_report,
+        model,
+        explainer,
+        explanation_cache,
+        generate_missing=True,
+        force_refresh=True,
+    )[0]
+
+
+def _build_report(
+    network_input: NetworkInput,
+    log_paths: list[Path],
+    model: AnomalyModel,
+    *,
+    allow_trailing_partial: bool = False,
+) -> AnalysisReport:
+    records: list[ZeekRecord] = parse_zeek_logs(log_paths, allow_trailing_partial=allow_trailing_partial)
     zeek_findings = extract_zeek_findings(records)
     flow_features = build_flow_features(records)
     host_window_features = build_host_window_features(records, run_id=network_input.display_name)
@@ -54,7 +122,7 @@ def analyze_input(
         if not result.is_anomaly:
             continue
         flow = _flow_for_result(result, feature_by_id, flow_features, host_window_features)
-        alerts.append(Alert(flow=flow, anomaly=result, explanation=explainer.explain(flow, result)))
+        alerts.append(Alert(flow=flow, anomaly=result))
 
     return AnalysisReport(
         input=network_input,
@@ -67,6 +135,71 @@ def analyze_input(
         flow_features=tuple(flow_features),
         host_window_features=tuple(host_window_features),
     )
+
+
+def _attach_explanations(
+    report: AnalysisReport,
+    model: AnomalyModel,
+    explainer: Explainer,
+    cache: dict[str, tuple[str, LlmExplanation]],
+    *,
+    generate_missing: bool,
+    force_refresh: bool = False,
+) -> tuple[AnalysisReport, bool]:
+    generated = False
+    alerts: list[Alert] = []
+    for alert in report.alerts:
+        context = build_alert_explanation_context(
+            alert.flow,
+            alert.anomaly,
+            flow_features=list(report.flow_features),
+            host_window_features=list(report.host_window_features),
+            zeek_findings=report.zeek_findings,
+            model=model,
+        )
+        cache_key = _anomaly_cache_key(alert)
+        fingerprint = _context_fingerprint(context)
+        cached = cache.get(cache_key)
+        explanation = cached[1] if cached else None
+        should_generate = generate_missing and (
+            explanation is None
+            or force_refresh
+            or cached is not None
+            and cached[0] != fingerprint
+        )
+        if should_generate:
+            explanation = explainer.explain(context)
+            cache[cache_key] = (fingerprint, explanation)
+            generated = True
+        alerts.append(replace(alert, explanation=explanation))
+    return replace(report, alerts=tuple(alerts)), generated
+
+
+def _anomaly_cache_key(alert: Alert) -> str:
+    anomaly = alert.anomaly
+    return "|".join(
+        [
+            anomaly.flow_id,
+            anomaly.source_ip or "",
+            str(anomaly.window_start or ""),
+            str(anomaly.window_end or ""),
+        ]
+    )
+
+
+def _context_fingerprint(context: AlertExplanationContext) -> str:
+    summary = context.context_summary
+    material = {
+        "category": context.assessment.category if context.assessment else "unknown",
+        "severity": context.anomaly.severity,
+        "connection_count_bucket": int(summary.get("connection_count") or 0) // 25,
+        "http_event_count_bucket": int(summary.get("http_event_count") or 0) // 25,
+        "failed_connection_count_bucket": int(summary.get("failed_connection_count") or 0) // 10,
+        "source_count": summary.get("sources_targeting_dominant_endpoint"),
+        "baseline_features": [item.feature for item in context.baseline_comparisons],
+        "finding_names": [item.name for item in context.correlated_findings],
+    }
+    return json.dumps(material, sort_keys=True)
 
 
 def _merge_behavioral_results(model_results, behavioral_results):

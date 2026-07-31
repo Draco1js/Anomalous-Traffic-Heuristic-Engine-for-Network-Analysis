@@ -22,6 +22,9 @@ class LiveMonitorStore(Protocol):
     def mark_live_monitor_stopped(self, monitor_id: str) -> dict:
         ...
 
+    def mark_active_live_monitors_stopped(self) -> int:
+        ...
+
     def fail_live_monitor(self, monitor_id: str, error: str) -> dict:
         ...
 

@@ -54,6 +54,20 @@ const alerts = [
       model: "template",
       text: "Critical alert explanation",
       used_fallback: true,
+      category: "possible TCP port scan",
+      evidence: ["593 failed connections covered 591 destination ports."],
+      benign_alternatives: ["Authorized vulnerability scanning can produce the same pattern."],
+      limitations: ["The anomaly score is not a malicious probability."],
+      recommended_actions: ["Confirm whether the source is an authorized scanner."],
+      context_summary: {
+        connection_count: 593,
+        connections_per_second: 200,
+        failed_connection_count: 593,
+        dominant_destination_ip: "203.0.113.10",
+        dominant_destination_port: 443,
+        sources_targeting_dominant_endpoint: 1,
+      },
+      failure_reason: "OPENROUTER_API_KEY is not configured",
     },
     created_at: "2026-07-02T06:01:00Z",
   },
@@ -337,15 +351,21 @@ describe("App", () => {
     expect(await screen.findByText("Critical alert explanation")).toBeInTheDocument();
     expect(screen.getByText("LLM")).toBeInTheDocument();
     expect(screen.getByText("3 Zeek weird event(s)")).toBeInTheDocument();
+    expect(screen.getByText("possible TCP port scan")).toBeInTheDocument();
+    expect(screen.getByText("Grounded evidence")).toBeInTheDocument();
+    expect(screen.getByText("Benign alternatives")).toBeInTheDocument();
+    expect(screen.getByText("Limitations")).toBeInTheDocument();
+    expect(screen.getByText("Window context")).toBeInTheDocument();
+    expect(screen.getAllByText(/OPENROUTER_API_KEY is not configured/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Anomaly score 0.9200/)).toBeInTheDocument();
     expect(within(screen.getByLabelText("Alert flow evidence JSON")).getByText(/"source_ip": "10.0.0.5"/)).toBeInTheDocument();
   });
 
   test("shows Zeek finding detail when a finding is selected", async () => {
     render(<App />);
 
-    const findingRow = (await screen.findAllByText("ip_hdr_len_zero"))[0].closest("button");
-    expect(findingRow).not.toBeNull();
-    fireEvent.click(findingRow as HTMLElement);
+    const findingRow = await screen.findByRole("button", { name: /ip_hdr_len_zero/ });
+    fireEvent.click(findingRow);
 
     expect(await screen.findByLabelText("Zeek finding record JSON")).toHaveTextContent('"name": "ip_hdr_len_zero"');
     expect(screen.getByText("Notice")).toBeInTheDocument();
@@ -363,10 +383,65 @@ describe("App", () => {
     expect(within(screen.getByLabelText("Host window features JSON")).getByText(/"unique_destination_port_count": 3/)).toBeInTheDocument();
     expect(screen.getAllByText("ip_hdr_len_zero").length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/notice not raised/).length).toBeGreaterThanOrEqual(1);
+    const analysisWorkspace = screen.getByLabelText("Analysis jobs and selected scan detail");
+    expect(within(analysisWorkspace).getByRole("heading", { name: "Analysis Jobs" })).toBeInTheDocument();
+    expect(within(analysisWorkspace).getByRole("heading", { name: "Selected Scan Detail" })).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Security Events" }).compareDocumentPosition(screen.getByRole("heading", { name: "Raw Zeek Records" }))
+      within(analysisWorkspace).getByRole("heading", { name: "Analysis Jobs" })
+        .compareDocumentPosition(within(analysisWorkspace).getByRole("heading", { name: "Selected Scan Detail" }))
       & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  test("labels partial live job results as streaming", async () => {
+    const fetchMock = vi.mocked(fetch);
+    const defaultImplementation = fetchMock.getMockImplementation();
+    const liveJob = {
+      ...jobs[0],
+      id: "job-live",
+      pcap_id: null,
+      input_kind: "live_zeek",
+      input_location: "en0",
+      display_name: "live:en0",
+      input_metadata: { interface: "en0", duration_seconds: 60 },
+      status: "running",
+      total_records: 7,
+      total_flows: 3,
+    };
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/analysis/jobs?limit=50") return jsonResponse([liveJob]);
+      if (url === "/analysis/jobs/job-live/detail") {
+        return jsonResponse({
+          ...liveJob,
+          alerts: [],
+          zeek_findings: [],
+          analysis_detail: {
+            ...jobDetail.analysis_detail,
+            alert_count: 0,
+            finding_count: 0,
+            is_partial: true,
+          },
+        });
+      }
+      if (!defaultImplementation) return jsonResponse({}, 404);
+      return defaultImplementation(input, init);
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText("Streaming live")).toBeInTheDocument();
+    expect(screen.getByText(/update while this capture is running/)).toBeInTheDocument();
+    expect(screen.getByText("3 flows / 7 records")).toBeInTheDocument();
+  });
+
+  test("keeps selected security event detail paired with the event list", async () => {
+    render(<App />);
+
+    const securityWorkspace = await screen.findByLabelText("Security events and selected event detail");
+    expect(within(securityWorkspace).getByRole("heading", { name: "Security Events" })).toBeInTheDocument();
+    expect(within(securityWorkspace).getByRole("heading", { name: "Selected Event Detail" })).toBeInTheDocument();
+    expect(within(securityWorkspace).getByRole("button", { current: true })).toBeInTheDocument();
   });
 
   test("refresh dashboard refetches the dashboard and selected detail queries", async () => {

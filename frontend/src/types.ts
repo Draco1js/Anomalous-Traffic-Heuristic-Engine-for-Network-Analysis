@@ -140,6 +140,7 @@ export interface AnalysisDetail {
   host_window_features: Array<Record<string, unknown>>;
   alert_count: number;
   finding_count: number;
+  is_partial?: boolean;
 }
 
 export interface AlertRecord {
@@ -156,6 +157,10 @@ export interface AlertRecord {
     is_anomaly: boolean;
     severity: Severity;
     reasons: string[];
+    run_id?: string | null;
+    window_start?: number | null;
+    window_end?: number | null;
+    source_ip?: string | null;
   };
   explanation: {
     provider: string;
@@ -167,6 +172,10 @@ export interface AlertRecord {
     evidence?: string[];
     recommended_actions?: string[];
     protocol_context?: string[];
+    benign_alternatives?: string[];
+    limitations?: string[];
+    context_summary?: Record<string, unknown>;
+    failure_reason?: string | null;
   } | null;
   created_at: string;
 }
