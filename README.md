@@ -1,6 +1,6 @@
-# AI Anomaly Detection Engine
+# Anomalous Traffic Heuristic Engine for Network Analysis (A.T.H.E.N.A.)
 
-Network-level anomaly detection product built around PCAP ingestion, Zeek log extraction, feature engineering, anomaly scoring, OpenRouter explanations, and a browser dashboard. The default runtime product name is `A.T.H.E.N.A.`, but it is configurable.
+Network-level anomaly detection product built around PCAP ingestion, Zeek log extraction, feature engineering, anomaly scoring, OpenRouter explanations, and a browser dashboard.
 
 The first complete implementation targets repeatable PCAP analysis. The input layer also supports bounded live Zeek interface captures and continuous live monitor sessions that run repeated bounded Zeek capture segments.
 
